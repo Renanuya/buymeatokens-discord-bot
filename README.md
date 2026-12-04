@@ -60,3 +60,5 @@ Run `npm test` to exercise the Gateway, command authorization and card publishin
 ## License
 
 The bot is licensed under [GNU AGPL v3.0](LICENSE), matching [buymeatokens-oss](https://github.com/Renanuya/buymeatokens-oss). See the project's [name and logo policy](https://github.com/Renanuya/buymeatokens-oss/blob/main/TRADEMARKS.md) for branding use.
+
+[![Buy me AI tokens](https://buymeatokens.com/api/badge/berk)](https://buymeatokens.com/berk?ref=badge)
