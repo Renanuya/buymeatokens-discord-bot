@@ -1,0 +1,22 @@
+{
+  "name": "buymeatokens-discord-bot",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Discord Gateway presence and Creator and Contributor role cards for buymeatokens.",
+  "license": "AGPL-3.0-only",
+  "homepage": "https://github.com/Renanuya/buymeatokens-discord-bot#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Renanuya/buymeatokens-discord-bot"
+  },
+  "bugs": {
+    "url": "https://github.com/Renanuya/buymeatokens-discord-bot/issues"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test"
+  }
+}

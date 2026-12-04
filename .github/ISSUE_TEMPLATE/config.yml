@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Private vulnerability report
+    url: https://github.com/Renanuya/buymeatokens-discord-bot/security/advisories/new
+    about: Report security issues privately.
+  - name: buymeatokens Discord
+    url: https://discord.gg/CbaChQphmW
+    about: Ask a question or get help from the community.

@@ -1,0 +1,67 @@
+'use strict';
+
+const http = require('node:http');
+const { loadEnv, botToken } = require('./discord-api');
+const { Gateway, MESSAGE_CONTENT } = require('./gateway');
+const { isSetupCommand, runSetup, readSetupConfig } = require('./setup-command');
+
+loadEnv();
+const token = botToken();
+if (!token) {
+  console.error('DISCORD_BOT_TOKEN is not set. Put it in the environment or in a .env file next to package.json.');
+  process.exit(1);
+}
+if (typeof globalThis.WebSocket !== 'function') {
+  console.error(`Node ${process.versions.node} has no built-in WebSocket. Use Node 22 or newer.`);
+  process.exit(1);
+}
+
+const GUILD_MESSAGES = 1 << 9;
+let setup;
+try {
+  setup = readSetupConfig(process.env);
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}
+let setupRunning = false;
+
+const gateway = new Gateway({
+  token,
+  statusText: process.env.STATUS_TEXT ?? 'Verifying roles · buymeatokens.com',
+  intents: setup ? GUILD_MESSAGES | MESSAGE_CONTENT : 0,
+  onDispatch: async (type, data) => {
+    if (type !== 'MESSAGE_CREATE' || setupRunning || !isSetupCommand(data, gateway.userId, setup)) return;
+    setupRunning = true;
+    try {
+      await runSetup(data, { token, botId: gateway.userId, log: gateway.log });
+    } finally {
+      setupRunning = false;
+    }
+  },
+});
+console.log(setup ? `Starting with setup enabled for ${setup.users.size} user(s).` : 'Starting in presence-only mode.');
+gateway.start();
+
+// For uptime checks: 200 while online, 503 while connecting.
+if (process.env.PORT) {
+  http
+    .createServer((req, res) => {
+      if (req.method === 'GET' && req.url === '/healthz') {
+        const ready = gateway.state === 'ready';
+        res.writeHead(ready ? 200 : 503, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({ state: gateway.state, readySince: gateway.readySince }));
+        return;
+      }
+      res.writeHead(404).end();
+    })
+    .listen(Number(process.env.PORT), () => console.log(`Health check on :${process.env.PORT}/healthz`));
+}
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.on(signal, () => {
+    gateway.stop();
+    setTimeout(() => process.exit(0), 500).unref();
+  });
+}
+process.on('unhandledRejection', (error) => console.error('Unexpected error:', error));

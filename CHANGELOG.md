@@ -1,0 +1,7 @@
+# Changelog
+
+## 2.0.0
+
+- First public source release of the buymeatokens Discord bot under AGPL v3.0.
+- Runs in presence-only mode with just a bot token. Role-card setup uses an explicit server ID and user allowlist.
+- Includes the role banner in the Docker image and documents the separate role verification service.

@@ -1,0 +1,22 @@
+name: Bug report
+description: Report an unexpected result when running the bot.
+body:
+  - type: textarea
+    id: report
+    attributes:
+      label: What happened?
+      description: Describe what you expected and what the bot did.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Include relevant redacted logs. Keep tokens and user information private.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Environment
+      description: Include the bot commit, Node.js version and how you run it.
