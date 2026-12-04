@@ -17,9 +17,7 @@ Built with Node.js and the Discord Gateway, with zero runtime dependencies.
 [![CI](https://github.com/Renanuya/buymeatokens-discord-bot/actions/workflows/ci.yml/badge.svg)](https://github.com/Renanuya/buymeatokens-discord-bot/actions/workflows/ci.yml)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-1c1c1e)](LICENSE)
 [![Node.js 22+](https://img.shields.io/badge/Node.js-22%2B-339933?logo=node.js&logoColor=white)](.nvmrc)
-
-Sponsors
-
+[![Buy me AI tokens](https://buymeatokens.com/api/badge/berk)](https://buymeatokens.com/berk?ref=badge)
 </div>
 
 ## How it works
@@ -60,5 +58,3 @@ Run `npm test` to exercise the Gateway, command authorization and card publishin
 ## License
 
 The bot is licensed under [GNU AGPL v3.0](LICENSE), matching [buymeatokens-oss](https://github.com/Renanuya/buymeatokens-oss). See the project's [name and logo policy](https://github.com/Renanuya/buymeatokens-oss/blob/main/TRADEMARKS.md) for branding use.
-
-[![Buy me AI tokens](https://buymeatokens.com/api/badge/berk)](https://buymeatokens.com/berk?ref=badge)
