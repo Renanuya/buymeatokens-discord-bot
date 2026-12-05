@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const { test, afterEach } = require('node:test');
-const { Showcase, readShowcaseConfig, plain, repoKey } = require('../src/showcase');
+const { Showcase, readShowcaseConfig, plain, repoKey, badgeCreators } = require('../src/showcase');
 
 const FORUM = '900000000000000020';
 const GUILD = '900000000000000010';
@@ -13,7 +13,9 @@ afterEach(() => {
   delete process.env.DISCORD_API;
 });
 
+let nextId = 1;
 const repo = (fullName, extra = {}) => ({
+  id: nextId++,
   full_name: fullName,
   name: fullName.split('/')[1],
   html_url: `https://github.com/${fullName}`,
@@ -21,14 +23,16 @@ const repo = (fullName, extra = {}) => ({
   private: false,
   ...extra,
 });
-const badge = (user) => `[![Buy me AI tokens](https://buymeatokens.com/api/badge/${user})](https://buymeatokens.com/${user}?ref=badge)`;
+/** A linked badge the way GitHub renders it: the image goes through GitHub's proxy and keeps its source address. */
+const badge = (user, page = user) =>
+  `<p><a href="https://buymeatokens.com/${page}?ref=badge" rel="nofollow"><img src="https://camo.githubusercontent.com/0a1b/68747470" alt="Buy me AI tokens" data-canonical-src="https://buymeatokens.com/api/badge/${user}?style=flat&amp;theme=iris" style="max-width: 100%;"></a></p>`;
 
 /**
  * A stand-in for GitHub, buymeatokens.com and Discord. `world` holds the search results, READMEs, creator pages and
  * forum posts; `calls` records every request. An entry in `world.fail` (keyed by URL fragment) answers instead, once.
  */
 function fakeWorld(world) {
-  process.env.DISCORD_API = 'https://discord.test/api';
+  if (!world.bothBases) process.env.DISCORD_API = 'https://discord.test/api';
   const calls = [];
   const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), { status, headers });
   world.threads ??= [];
@@ -103,6 +107,7 @@ test('posts a repository with a valid badge once, with the project name, descrip
           { name: 'Repository', value: 'https://github.com/Maker/tiny-lint' },
           { name: 'Support the creator', value: 'https://buymeatokens.com/sam' },
         ],
+        footer: { text: `GitHub repository ID ${world.search[0].id}` },
       },
     ],
     allowed_mentions: { parse: [] },
@@ -229,4 +234,112 @@ test('reports a channel that is not a forum and a missing permission without pos
   await showcase({ log: (line) => logs.push(line) }).run();
   assert.match(logs[1], /Embed Links/);
   assert.equal(posts(calls).length, 0);
+});
+
+test('a post Discord created but never confirmed is not sent to the second API base or posted again', async () => {
+  const world = { search: [repo('maker/tiny-lint')], readmes: { 'maker/tiny-lint': badge('sam') }, creators: ['sam'], bothBases: true };
+  const calls = fakeWorld(world);
+  const answer = globalThis.fetch;
+  let lose = true;
+  globalThis.fetch = async (input, options = {}) => {
+    const res = await answer(input, options);
+    if (options.method === 'POST' && lose) {
+      lose = false;
+      throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    }
+    return res;
+  };
+  const bot = showcase();
+  await bot.run();
+
+  assert.deepEqual(posts(calls), [`POST https://discord.com/api/v10/channels/${FORUM}/threads`]);
+  assert.equal(world.threads.length, 1, 'Discord created the post');
+  assert.equal(bot.posted, null, 'the forum is read again before anything else is posted');
+
+  await bot.run();
+  await bot.run();
+  assert.equal(posts(calls).length, 1);
+  assert.equal(world.threads.length, 1);
+
+  // And a restarted bot finds it too.
+  await showcase().run();
+  assert.equal(posts(calls).length, 1);
+});
+
+test('after an unconfirmed post nothing is posted until the forum can be read again', async () => {
+  const world = { search: [repo('maker/first'), repo('maker/second')], readmes: { 'maker/first': badge('sam'), 'maker/second': badge('sam') }, creators: ['sam'] };
+  const calls = fakeWorld(world);
+  const answer = globalThis.fetch;
+  let mode = 'ok';
+  globalThis.fetch = async (input, options = {}) => {
+    const url = String(input);
+    // Discord creates the post and then answers 502.
+    if (options.method === 'POST' && mode === 'ok') {
+      await answer(input, options);
+      mode = 'forum-down';
+      return new Response('{}', { status: 502 });
+    }
+    if (mode === 'forum-down' && url.includes('/threads/archived/public')) return new Response('{}', { status: 503 });
+    return answer(input, options);
+  };
+  const bot = showcase();
+  await bot.run();
+  assert.equal(world.threads.length, 1);
+
+  await bot.run();
+  await bot.run();
+  assert.equal(posts(calls).length, 1, 'no post while the forum cannot be read');
+
+  mode = 'recovered';
+  await bot.run();
+  assert.deepEqual(world.threads.map((thread) => thread.name), ['first', 'second']);
+  assert.equal(posts(calls).length, 2);
+});
+
+test('a renamed or moved repository is recognized by its GitHub ID', async () => {
+  const original = repo('maker/old-name');
+  const world = { search: [original], readmes: { 'maker/old-name': badge('sam'), 'newowner/new-name': badge('sam') }, creators: ['sam'] };
+  const calls = fakeWorld(world);
+  await showcase().run();
+  world.search = [{ ...original, full_name: 'newowner/new-name', name: 'new-name', html_url: 'https://github.com/newowner/new-name' }];
+  await showcase().run();
+  assert.equal(posts(calls).length, 1);
+});
+
+test('only a badge image that links to the same creator counts as a badge', () => {
+  const found = (html) => [...badgeCreators(html)];
+  // Rendered by GitHub: proxied image with its source address, a direct image, and a <picture> inside the link.
+  assert.deepEqual(found(badge('Sam')), ['sam']);
+  assert.deepEqual(found('<a href="https://buymeatokens.com/sam"><img src="https://buymeatokens.com/api/badge/sam.svg" alt=""></a>'), ['sam']);
+  assert.deepEqual(found('<a href="https://www.buymeatokens.com/sam/"><picture><source srcset="x"><img alt="" src="https://buymeatokens.com/api/badge/sam"></picture></a>'), ['sam']);
+  assert.deepEqual(found(`${badge('nobody', 'other')}${badge('sam')}`), ['sam']);
+
+  // A plain URL and a code example are text, not an image in a link.
+  assert.deepEqual(found('<p>Add https://buymeatokens.com/api/badge/sam to your README.</p>'), []);
+  assert.deepEqual(found('<pre><code>[![Buy me AI tokens](https://buymeatokens.com/api/badge/sam)](https://buymeatokens.com/sam)</code></pre>'), []);
+  assert.deepEqual(found('<pre><code>&lt;a href="https://buymeatokens.com/sam"&gt;&lt;img src="https://buymeatokens.com/api/badge/sam"&gt;&lt;/a&gt;</code></pre>'), []);
+  // The badge of one creator linking to another page, an unlinked image, a link without the image, other hosts.
+  assert.deepEqual(found(badge('sam', 'mallory')), []);
+  assert.deepEqual(found('<img src="https://buymeatokens.com/api/badge/sam">'), []);
+  assert.deepEqual(found('<a href="https://buymeatokens.com/sam">Support me</a>'), []);
+  assert.deepEqual(found('<a href="https://evil.test/sam"><img src="https://buymeatokens.com/api/badge/sam"></a>'), []);
+  assert.deepEqual(found('<a href="https://buymeatokens.com/sam"><img src="https://evil.test/api/badge/sam" data-canonical-src="https://evil.test/api/badge/sam"></a>'), []);
+  assert.deepEqual(found('<a href="https://buymeatokens.com/sam"><img src="https://camo.githubusercontent.com/x" data-canonical-src="https://buymeatokens.com/api/badge/alex"></a>'), []);
+  assert.deepEqual(found('<a href="http://buymeatokens.com/sam"><img src="http://buymeatokens.com/api/badge/sam"></a>'), []);
+});
+
+test('a README that only mentions the badge address is not posted', async () => {
+  const world = {
+    search: [repo('maker/docs-only'), repo('maker/mismatch'), repo('maker/real')],
+    readmes: {
+      'maker/docs-only': '<pre><code>[![Buy me AI tokens](https://buymeatokens.com/api/badge/sam)](https://buymeatokens.com/sam)</code></pre>',
+      'maker/mismatch': badge('sam', 'mallory'),
+      'maker/real': badge('sam'),
+    },
+    creators: ['sam', 'mallory'],
+  };
+  const calls = fakeWorld(world);
+  await showcase().run();
+  assert.deepEqual(world.threads.map((thread) => thread.name), ['real']);
+  assert.equal(calls.some((call) => call.includes('buymeatokens.com/mallory')), false);
 });

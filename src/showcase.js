@@ -3,14 +3,18 @@
 // Gives every repository whose README carries a buymeatokens badge its own post in a forum channel, once.
 //
 // There is no database: the forum is the record. On its first run the bot reads its own posts there and remembers
-// which repositories they are about, so a restart never posts a repository twice.
+// which repositories they are about, so a restart never posts a repository twice. A post whose outcome is unknown
+// (Discord timed out or answered 5xx) is never sent again blindly: the forum is read again first.
 
 const { discord, explain, USER_AGENT } = require('./discord-api');
 
 const SITE = 'https://buymeatokens.com';
 const GITHUB = 'https://api.github.com';
 const SEARCH = '"buymeatokens.com/api/badge" filename:README';
-const BADGE = /buymeatokens\.com\/api\/badge\/([a-z0-9][a-z0-9-]*)/gi;
+const SITE_HOSTS = new Set(['buymeatokens.com', 'www.buymeatokens.com']);
+const PROFILE_PATH = /^\/([a-z0-9][a-z0-9-]*)\/?$/i;
+const BADGE_PATH = /^\/api\/badge\/([a-z0-9][a-z0-9-]*)(?:\.svg)?$/i;
+const REPO_ID = /^GitHub repository ID (\d+)$/;
 const REPO_URL = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)$/i;
 const TIMEOUT_MS = 10_000;
 const DEFAULT_INTERVAL_MINUTES = 30;
@@ -54,8 +58,39 @@ class DiscordError extends Error {
 /** Repository text is shown as plain text: no masked links or formatting from a description. */
 const plain = (text) => text.replace(/[\\`*_~|>[\]()]/g, '\\$&');
 
-/** "https://github.com/Owner/Repo" -> "owner/repo", the key a repository is remembered by. */
+/** "https://github.com/Owner/Repo" -> "owner/repo". Posts are also remembered by GitHub's repository ID. */
 const repoKey = (url) => String(url ?? '').match(REPO_URL)?.[1].toLowerCase() ?? null;
+
+/** A tag's attribute as written in GitHub's rendered HTML, or null. */
+const attr = (tag, name) => tag.match(new RegExp(`\\s${name}="([^"]*)"`, 'i'))?.[1].replace(/&amp;/g, '&') ?? null;
+
+/** The pathname of an https buymeatokens.com URL, or null for anything else. */
+function sitePath(url) {
+  try {
+    const parsed = new URL(url ?? '');
+    return parsed.protocol === 'https:' && SITE_HOSTS.has(parsed.hostname) ? parsed.pathname : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The creators whose badge a rendered README really shows: a badge image inside a link to that same creator's page.
+ * A bare URL or a code example is text in the rendered HTML, not an image in a link, so it doesn't count. GitHub
+ * serves images through its proxy and keeps the original address in `data-canonical-src`.
+ */
+function badgeCreators(html) {
+  const creators = new Set();
+  for (const [, link, inside] of html.matchAll(/<a(\s[^>]*)>([\s\S]*?)<\/a>/gi)) {
+    const profile = sitePath(attr(link, 'href'))?.match(PROFILE_PATH)?.[1].toLowerCase();
+    if (!profile) continue;
+    for (const [image] of inside.matchAll(/<img\s[^>]*>/gi)) {
+      const badge = sitePath(attr(image, 'data-canonical-src') ?? attr(image, 'src'))?.match(BADGE_PATH)?.[1].toLowerCase();
+      if (badge === profile) creators.add(profile);
+    }
+  }
+  return creators;
+}
 
 class Showcase {
   /**
@@ -74,8 +109,10 @@ class Showcase {
     this.now = options.now ?? Date.now;
     this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.log = options.log ?? ((...args) => console.log(new Date().toISOString(), ...args));
-    /** Keys of the repositories that already have a post; null until the forum has been read. */
+    /** GitHub IDs ("id:1") and names ("owner/repo") of the repositories that already have a post; null when the forum must be read (again) first. */
     this.posted = null;
+    /** The API base Discord last answered from. Posts go there only, once. */
+    this.base = undefined;
     /** Usernames whose buymeatokens page was seen to exist. */
     this.creators = new Set();
     this.notBefore = 0;
@@ -99,19 +136,24 @@ class Showcase {
     try {
       this.posted ??= await this.loadPosted();
       for (const repo of await this.searchRepos()) {
-        const key = repo.full_name.toLowerCase();
-        if (this.posted.has(key)) continue;
+        const keys = [`id:${repo.id}`, repo.full_name.toLowerCase()];
+        if (keys.some((key) => this.posted.has(key))) continue;
         const creator = await this.creatorOf(repo.full_name);
         if (!creator) continue;
         try {
           await this.api('POST', `/channels/${this.forumId}/threads`, this.post(repo, creator));
         } catch (error) {
           // One post Discord refuses (a forum that requires a tag, say) must not hold back the others.
-          if (!(error instanceof DiscordError) || error.status !== 400) throw error;
-          this.log(`Showcase: could not post ${repo.full_name}. ${error.message}`);
-          continue;
+          if (error instanceof DiscordError && error.status === 400) {
+            this.log(`Showcase: could not post ${repo.full_name}. ${error.message}`);
+            continue;
+          }
+          // Anything else may have created the post all the same. Forget what we know, so the next run reads the
+          // forum before it posts anything; if that read fails, nothing is posted.
+          this.posted = null;
+          throw error;
         }
-        this.posted.add(key);
+        for (const key of keys) this.posted.add(key);
         this.log(`Showcase: posted ${repo.full_name} (${creator}).`);
       }
     } catch (error) {
@@ -122,15 +164,19 @@ class Showcase {
     }
   }
 
-  /** A Discord call that waits out rate limits and throws DiscordError on any other failure. */
+  /**
+   * A Discord call that waits out rate limits and throws DiscordError on any other failure. Only reads fall back to
+   * the second API base; a write is sent once, to the base that answered last, so a lost answer is never replayed.
+   */
   async api(method, path, body) {
     for (let attempt = 0; ; attempt++) {
       let res;
       try {
-        res = await discord(method, path, { token: this.token, body });
+        res = await discord(method, path, { token: this.token, body, base: method === 'GET' ? undefined : this.base });
       } catch (error) {
         throw new RetryLater(error.message);
       }
+      this.base = res.base;
       if (res.ok) return res.data;
       if (res.status === 429 && attempt < DISCORD_RETRIES) {
         await this.sleep(Math.ceil((Number(res.data.retry_after) || 5) * 1000));
@@ -171,7 +217,10 @@ class Showcase {
         if (error instanceof DiscordError && error.status === 404) continue;
         throw error;
       }
-      const key = repoKey(starter.embeds?.[0]?.url);
+      const embed = starter.embeds?.[0];
+      const id = embed?.footer?.text?.match(REPO_ID)?.[1];
+      if (id) posted.add(`id:${id}`);
+      const key = repoKey(embed?.url);
       if (key) posted.add(key);
     }
     return posted;
@@ -203,19 +252,18 @@ class Showcase {
       const data = res.ok ? await res.json().catch(() => null) : null;
       if (!Array.isArray(data?.items)) throw new RetryLater('GitHub search gave no usable answer.');
       for (const { repository } of data.items) {
-        if (repository?.full_name && !repository.private) repos.set(repository.full_name.toLowerCase(), repository);
+        if (repository?.id && repository.full_name && !repository.private) repos.set(repository.id, repository);
       }
       if (data.items.length < 100) break;
     }
     return [...repos.values()];
   }
 
-  /** The first creator a README's badge names who has a buymeatokens page; null when there is none. */
+  /** The first creator with a linked badge in the rendered README who has a buymeatokens page; null when there is none. */
   async creatorOf(fullName) {
-    const res = await this.github(`/repos/${fullName}/readme`, 'application/vnd.github.raw+json');
+    const res = await this.github(`/repos/${fullName}/readme`, 'application/vnd.github.html+json');
     if (!res.ok) return null;
-    const names = new Set([...(await res.text()).matchAll(BADGE)].map((match) => match[1].toLowerCase()));
-    for (const name of names) {
+    for (const name of badgeCreators(await res.text())) {
       if (this.creators.has(name)) return name;
       let page;
       try {
@@ -246,6 +294,8 @@ class Showcase {
               { name: 'Repository', value: repo.html_url },
               { name: 'Support the creator', value: `${SITE}/${creator}` },
             ],
+            // How the post is recognized later, also after the repository is renamed or moved.
+            footer: { text: `GitHub repository ID ${repo.id}` },
           },
         ],
         allowed_mentions: { parse: [] },
@@ -254,4 +304,4 @@ class Showcase {
   }
 }
 
-module.exports = { Showcase, readShowcaseConfig, plain, repoKey };
+module.exports = { Showcase, readShowcaseConfig, plain, repoKey, badgeCreators };

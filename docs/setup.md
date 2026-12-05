@@ -34,8 +34,9 @@ The bot can give every public repository with a buymeatokens badge in its README
 How it decides:
 
 - **Detection:** GitHub code search finds READMEs that contain `buymeatokens.com/api/badge`. The index covers default branches and can take a while to notice a new README. It leaves out most forks.
-- **Verification:** the bot reads the README, takes the username from the badge and checks that `buymeatokens.com/<username>` exists. A badge for a page that doesn't exist is skipped and checked again on later runs.
-- **No duplicates:** the forum is the record. On start the bot reads its own posts there, open and archived, and never posts a repository it finds among them. Deleting a post lets the repository be posted again after the next restart.
+- **Verification:** the bot reads the README as GitHub renders it and looks for a badge image that links to the same creator's page, for example `[![Buy me AI tokens](https://buymeatokens.com/api/badge/sam)](https://buymeatokens.com/sam)`. A bare badge address, a badge inside a code example, an image without a link and a badge that links to another creator's page don't count. It then checks that `buymeatokens.com/<username>` exists. A repository that fails either check is skipped and checked again on later runs.
+- **No duplicates:** the forum is the record. On start the bot reads its own posts there, open and archived, and never posts a repository it finds among them. Each post's footer carries the repository's GitHub ID, so a renamed or moved repository is still recognized. Deleting a post lets the repository be posted again after the next restart.
+- **Unconfirmed posts:** a post is sent once, to one Discord API address. If Discord times out or answers with a server error, the post may exist anyway, so the bot reads the forum again before it posts anything else. While the forum can't be read, nothing is posted.
 - **Limits and errors:** on a GitHub rate limit the bot waits until GitHub's reset time. On a temporary GitHub, Discord or buymeatokens.com error it stops the run and tries again on the next one. Discord rate limits are waited out.
 
 A forum that requires a tag on every post refuses the bot's posts. Turn that requirement off for the showcase forum.
