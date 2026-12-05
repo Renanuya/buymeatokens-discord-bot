@@ -4,6 +4,7 @@ const http = require('node:http');
 const { loadEnv, botToken } = require('./discord-api');
 const { Gateway, MESSAGE_CONTENT } = require('./gateway');
 const { isSetupCommand, runSetup, readSetupConfig } = require('./setup-command');
+const { Showcase, readShowcaseConfig } = require('./showcase');
 
 loadEnv();
 const token = botToken();
@@ -18,8 +19,11 @@ if (typeof globalThis.WebSocket !== 'function') {
 
 const GUILD_MESSAGES = 1 << 9;
 let setup;
+let showcase;
 try {
   setup = readSetupConfig(process.env);
+  const config = readShowcaseConfig(process.env);
+  if (config) showcase = new Showcase({ token, ...config });
 } catch (error) {
   console.error(error.message);
   process.exit(1);
@@ -42,6 +46,10 @@ const gateway = new Gateway({
 });
 console.log(setup ? `Starting with setup enabled for ${setup.users.size} user(s).` : 'Starting in presence-only mode.');
 gateway.start();
+if (showcase) {
+  console.log('Showcasing badge repositories in the forum channel.');
+  showcase.start();
+}
 
 // For uptime checks: 200 while online, 503 while connecting.
 if (process.env.PORT) {
@@ -61,6 +69,7 @@ if (process.env.PORT) {
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
     gateway.stop();
+    showcase?.stop();
     setTimeout(() => process.exit(0), 500).unref();
   });
 }

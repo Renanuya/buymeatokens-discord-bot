@@ -22,6 +22,24 @@ The card's **Get your roles** button sends the custom ID `bmt_roles` to your Dis
 
 For a self-hosted verification flow, set the **Interactions Endpoint URL** in your own Discord application to your HTTPS handler. The [site's handler source](https://github.com/Renanuya/buymeatokens-oss/blob/main/src/lib/discord-roles.ts) is the reference implementation. It uses the app's public key, bot token, GitHub OAuth configuration and community server and role IDs. For a fork of that handler, update the IDs for your server. Your bot needs **Manage Roles**, with its role above the roles it grants. [Discord's interaction docs](https://docs.discord.com/developers/interactions/receiving-and-responding) describe endpoint setup.
 
+## Showcase projects in a forum
+
+The bot can give every public repository with a buymeatokens badge in its README its own post in a forum channel. The post's title is the project name. Its embed has the repository's description, a link to the repository and a link to the creator's buymeatokens page.
+
+1. Copy the forum channel's ID into `SHOWCASE_FORUM_CHANNEL_ID`. The buymeatokens community forum is `1575550725532942366`.
+2. Create a [GitHub token](https://github.com/settings/personal-access-tokens) and copy it into `GITHUB_TOKEN`. A fine-grained token with no permissions is enough. GitHub code search refuses requests without one.
+3. Give the bot **View Channel**, **Send Messages**, **Embed Links** and **Read Message History** in the forum. In a forum, **Send Messages** is shown as **Create Posts**.
+4. Restart the bot. It checks on start and then every 30 minutes. Set `SHOWCASE_INTERVAL_MINUTES` to change that (5 or more).
+
+How it decides:
+
+- **Detection:** GitHub code search finds READMEs that contain `buymeatokens.com/api/badge`. The index covers default branches and can take a while to notice a new README. It leaves out most forks.
+- **Verification:** the bot reads the README, takes the username from the badge and checks that `buymeatokens.com/<username>` exists. A badge for a page that doesn't exist is skipped and checked again on later runs.
+- **No duplicates:** the forum is the record. On start the bot reads its own posts there, open and archived, and never posts a repository it finds among them. Deleting a post lets the repository be posted again after the next restart.
+- **Limits and errors:** on a GitHub rate limit the bot waits until GitHub's reset time. On a temporary GitHub, Discord or buymeatokens.com error it stops the run and tries again on the next one. Discord rate limits are waited out.
+
+A forum that requires a tag on every post refuses the bot's posts. Turn that requirement off for the showcase forum.
+
 ## Run with Docker
 
 Create `.env` from the repository example. Set `PORT=8080` if you want the optional health endpoint on the host.
@@ -65,4 +83,5 @@ Run `sudo systemctl daemon-reload`, then `sudo systemctl enable --now buymeatoke
 - **The bot is offline.** Check that the app is installed on the server and that the token belongs to that app. Use one active instance per token. The Gateway resumes existing sessions when possible, spaces out new identifies, backs off on failures and checks the remaining session-start budget.
 - **The bot ignores `!setup`.** Check the server and author IDs. If Message Content Intent is off, mention the bot with `setup` instead. Check its channel permissions if either command returns an error.
 - **The card posts but the button fails.** Check that your application's Interactions Endpoint answers `bmt_roles` for the configured server. For the official community bot, the site's handler runs independently of the Gateway process, so already-posted buttons continue to work when the Gateway process is offline.
+- **No showcase posts appear.** Check the logs for lines starting with `Showcase:`. They name a missing permission, a rejected GitHub token or a rate limit. A repository shows up only after GitHub's code search has indexed its README.
 - **Health returns `503`.** The Gateway has no ready session. Check the process logs for the reconnect reason. With `PORT=8080`, use `curl http://127.0.0.1:8080/healthz` to inspect its state.

@@ -47,6 +47,9 @@ On PowerShell, use `Copy-Item .env.example .env`. Enter your test bot token in `
 | `STATUS_TEXT` | Custom status. Defaults to `Verifying roles · buymeatokens.com`. Leave empty for no custom status. |
 | `SETUP_GUILD_ID` | Discord server ID where the setup command is allowed. |
 | `SETUP_USER_IDS` | Comma-separated Discord user IDs allowed to run setup. Set both setup variables to enable the command. |
+| `SHOWCASE_FORUM_CHANNEL_ID` | Forum channel that gets a post for each repository with a buymeatokens badge in its README. Leave empty to turn the [showcase](docs/setup.md#showcase-projects-in-a-forum) off. |
+| `GITHUB_TOKEN` | Required by the showcase. A GitHub token with no permissions, used to search READMEs. |
+| `SHOWCASE_INTERVAL_MINUTES` | Minutes between showcase checks. Defaults to `30`. |
 | `PORT` | Optional port for `GET /healthz`. Returns `200` when connected and `503` while waiting or reconnecting. |
 
 See the [setup guide](docs/setup.md) for command permissions, Docker, systemd and troubleshooting.

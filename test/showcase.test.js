@@ -1,0 +1,232 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { test, afterEach } = require('node:test');
+const { Showcase, readShowcaseConfig, plain, repoKey } = require('../src/showcase');
+
+const FORUM = '900000000000000020';
+const GUILD = '900000000000000010';
+const BOT = '900000000000000012';
+const realFetch = globalThis.fetch;
+afterEach(() => {
+  globalThis.fetch = realFetch;
+  delete process.env.DISCORD_API;
+});
+
+const repo = (fullName, extra = {}) => ({
+  full_name: fullName,
+  name: fullName.split('/')[1],
+  html_url: `https://github.com/${fullName}`,
+  description: `${fullName} description`,
+  private: false,
+  ...extra,
+});
+const badge = (user) => `[![Buy me AI tokens](https://buymeatokens.com/api/badge/${user})](https://buymeatokens.com/${user}?ref=badge)`;
+
+/**
+ * A stand-in for GitHub, buymeatokens.com and Discord. `world` holds the search results, READMEs, creator pages and
+ * forum posts; `calls` records every request. An entry in `world.fail` (keyed by URL fragment) answers instead, once.
+ */
+function fakeWorld(world) {
+  process.env.DISCORD_API = 'https://discord.test/api';
+  const calls = [];
+  const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), { status, headers });
+  world.threads ??= [];
+  world.fail ??= {};
+  globalThis.fetch = async (input, options = {}) => {
+    const url = String(input);
+    const method = options.method ?? 'GET';
+    calls.push(`${method} ${url}`);
+    for (const [fragment, answers] of Object.entries(world.fail)) {
+      if (url.includes(fragment) && answers.length) return answers.shift()();
+    }
+    if (url.startsWith('https://api.github.com/search/code')) return json({ items: world.search.map((repository) => ({ repository })) });
+    const readme = /^https:\/\/api\.github\.com\/repos\/(.+)\/readme$/.exec(url);
+    if (readme) return readme[1] in world.readmes ? new Response(world.readmes[readme[1]]) : json({}, 404);
+    if (url.startsWith('https://buymeatokens.com/')) return new Response('', { status: world.creators.includes(url.split('/').pop()) ? 200 : 404 });
+    if (url.endsWith('/users/@me')) return json({ id: BOT });
+    if (url.endsWith(`/channels/${FORUM}`)) return json({ id: FORUM, type: world.channelType ?? 15, guild_id: GUILD });
+    if (url.endsWith(`/guilds/${GUILD}/threads/active`)) return json({ threads: world.threads.filter((t) => !t.archived) });
+    if (url.includes(`/channels/${FORUM}/threads/archived/public`)) return json({ threads: world.threads.filter((t) => t.archived), has_more: false });
+    if (method === 'POST' && url.endsWith(`/channels/${FORUM}/threads`)) {
+      const body = JSON.parse(options.body);
+      const id = String(900000000000001000n + BigInt(world.threads.length));
+      world.threads.push({ id, parent_id: FORUM, owner_id: BOT, name: body.name, message: body.message });
+      return json({ id }, 201);
+    }
+    const message = /\/channels\/(\d+)\/messages\/\1$/.exec(url);
+    if (message) {
+      const thread = world.threads.find((t) => t.id === message[1]);
+      return thread?.message ? json(thread.message) : json({ code: 10008 }, 404);
+    }
+    throw new Error(`Unexpected request: ${method} ${url}`);
+  };
+  return calls;
+}
+
+const showcase = (options = {}) => new Showcase({ token: 'bot-token', forumId: FORUM, githubToken: 'gh-token', log: () => {}, sleep: async () => {}, ...options });
+const posts = (calls) => calls.filter((call) => call.startsWith('POST'));
+
+test('the showcase is off by default and needs a forum channel, a GitHub token and a sane interval', () => {
+  assert.equal(readShowcaseConfig({}), null);
+  assert.deepEqual(readShowcaseConfig({ SHOWCASE_FORUM_CHANNEL_ID: FORUM, GITHUB_TOKEN: ' t ' }), { forumId: FORUM, githubToken: 't', intervalMs: 30 * 60_000 });
+  assert.equal(readShowcaseConfig({ SHOWCASE_FORUM_CHANNEL_ID: FORUM, GITHUB_TOKEN: 't', SHOWCASE_INTERVAL_MINUTES: '10' }).intervalMs, 600_000);
+  assert.throws(() => readShowcaseConfig({ SHOWCASE_FORUM_CHANNEL_ID: FORUM }), /GITHUB_TOKEN/);
+  assert.throws(() => readShowcaseConfig({ SHOWCASE_FORUM_CHANNEL_ID: 'showcase', GITHUB_TOKEN: 't' }), /channel ID/);
+  assert.throws(() => readShowcaseConfig({ SHOWCASE_FORUM_CHANNEL_ID: FORUM, GITHUB_TOKEN: 't', SHOWCASE_INTERVAL_MINUTES: '1' }), /5 or more/);
+});
+
+test('repository text is escaped and repositories are remembered by owner and name', () => {
+  assert.equal(plain('[free](https://evil.test) *now*'), '\\[free\\]\\(https://evil.test\\) \\*now\\*');
+  assert.equal(repoKey('https://github.com/Maker/Tiny-Lint'), 'maker/tiny-lint');
+  assert.equal(repoKey('https://example.com/maker/tiny-lint'), null);
+  assert.equal(repoKey(undefined), null);
+});
+
+test('posts a repository with a valid badge once, with the project name, description and both links', async () => {
+  const world = { search: [repo('Maker/tiny-lint', { description: 'A [fast](https://x.test) linter' })], readmes: { 'Maker/tiny-lint': badge('Sam') }, creators: ['sam'] };
+  const calls = fakeWorld(world);
+  const bot = showcase();
+  await bot.run();
+  await bot.run();
+
+  assert.equal(posts(calls).length, 1);
+  const [thread] = world.threads;
+  assert.equal(thread.name, 'tiny-lint');
+  assert.deepEqual(thread.message, {
+    embeds: [
+      {
+        title: 'tiny-lint',
+        url: 'https://github.com/Maker/tiny-lint',
+        description: 'A \\[fast\\]\\(https://x.test\\) linter',
+        fields: [
+          { name: 'Repository', value: 'https://github.com/Maker/tiny-lint' },
+          { name: 'Support the creator', value: 'https://buymeatokens.com/sam' },
+        ],
+      },
+    ],
+    allowed_mentions: { parse: [] },
+  });
+});
+
+test('a restarted bot reads its open and archived posts and does not post them again', async () => {
+  const world = {
+    search: [repo('maker/open'), repo('maker/archived'), repo('maker/new')],
+    readmes: { 'maker/open': badge('sam'), 'maker/archived': badge('sam'), 'maker/new': badge('sam') },
+    creators: ['sam'],
+    threads: [
+      { id: '900000000000000101', parent_id: FORUM, owner_id: BOT, message: { embeds: [{ url: 'https://github.com/Maker/Open' }] } },
+      { id: '900000000000000102', parent_id: FORUM, owner_id: BOT, archived: true, message: { embeds: [{ url: 'https://github.com/maker/archived' }] } },
+      // Someone else's post about the same repository, a post whose first message is gone, and another channel's thread.
+      { id: '900000000000000103', parent_id: FORUM, owner_id: '900000000000000099', message: { embeds: [{ url: 'https://github.com/maker/new' }] } },
+      { id: '900000000000000104', parent_id: FORUM, owner_id: BOT },
+      { id: '900000000000000105', parent_id: '900000000000000021', owner_id: BOT, message: { embeds: [{ url: 'https://github.com/maker/new' }] } },
+    ],
+  };
+  const calls = fakeWorld(world);
+  await showcase().run();
+
+  assert.equal(posts(calls).length, 1);
+  assert.equal(world.threads.at(-1).name, 'new');
+});
+
+test('skips private repositories, READMEs without a badge and badges for pages that do not exist', async () => {
+  const world = {
+    search: [repo('maker/private', { private: true }), repo('maker/no-readme'), repo('maker/unknown'), repo('maker/second-badge')],
+    readmes: { 'maker/private': badge('sam'), 'maker/unknown': badge('nobody'), 'maker/second-badge': `${badge('nobody')}\n${badge('sam')}` },
+    creators: ['sam'],
+  };
+  const calls = fakeWorld(world);
+  await showcase().run();
+
+  assert.deepEqual(world.threads.map((thread) => thread.name), ['second-badge']);
+  assert.equal(calls.some((call) => call.includes('/repos/maker/private/')), false);
+});
+
+test('waits for a GitHub rate limit to reset, then carries on', async () => {
+  let now = 1_000_000;
+  const reset = 2_000;
+  const world = {
+    search: [repo('maker/tiny-lint')],
+    readmes: { 'maker/tiny-lint': badge('sam') },
+    creators: ['sam'],
+    fail: { '/search/code': [() => new Response('{}', { status: 403, headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(reset) } })] },
+  };
+  const calls = fakeWorld(world);
+  const bot = showcase({ now: () => now });
+  await bot.run();
+  assert.equal(bot.notBefore, reset * 1000);
+  assert.equal(world.threads.length, 0);
+
+  const before = calls.length;
+  await bot.run();
+  assert.equal(calls.length, before, 'asks nothing while rate limited');
+
+  now = reset * 1000;
+  await bot.run();
+  assert.equal(world.threads.length, 1);
+});
+
+test('honors Retry-After and retries temporary failures on the next run', async () => {
+  let now = 5_000;
+  const world = {
+    search: [repo('maker/tiny-lint')],
+    readmes: { 'maker/tiny-lint': badge('sam') },
+    creators: ['sam'],
+    fail: {
+      '/search/code': [() => new Response('{}', { status: 429, headers: { 'retry-after': '60' } }), () => new Response('', { status: 502 }), () => { throw new TypeError('fetch failed'); }],
+      'buymeatokens.com/sam': [() => new Response('', { status: 503 })],
+    },
+  };
+  fakeWorld(world);
+  const bot = showcase({ now: () => now });
+  await bot.run();
+  assert.equal(bot.notBefore, 65_000);
+  now = 65_000;
+  await bot.run(); // 502
+  await bot.run(); // network failure
+  await bot.run(); // buymeatokens.com is down: not treated as "no such creator"
+  assert.equal(world.threads.length, 0);
+  await bot.run();
+  assert.equal(world.threads.length, 1);
+});
+
+test('waits out a Discord rate limit and keeps going after a post Discord refuses', async () => {
+  const slept = [];
+  const world = {
+    search: [repo('maker/refused'), repo('maker/fine')],
+    readmes: { 'maker/refused': badge('sam'), 'maker/fine': badge('sam') },
+    creators: ['sam'],
+    fail: {
+      [`/channels/${FORUM}/threads`]: [
+        () => new Response(JSON.stringify({ retry_after: 1.2 }), { status: 429 }),
+        () => new Response(JSON.stringify({ code: 40067, message: 'A tag is required' }), { status: 400 }),
+      ],
+    },
+  };
+  fakeWorld(world);
+  // The archived-posts listing shares the URL fragment, so it is read before the failures are armed.
+  const armed = world.fail[`/channels/${FORUM}/threads`];
+  world.fail = {};
+  const bot = showcase({ sleep: async (ms) => slept.push(ms) });
+  bot.posted = await bot.loadPosted();
+  world.fail[`/channels/${FORUM}/threads`] = armed;
+  await bot.run();
+
+  assert.deepEqual(slept, [1200]);
+  assert.deepEqual(world.threads.map((thread) => thread.name), ['fine']);
+});
+
+test('reports a channel that is not a forum and a missing permission without posting', async () => {
+  const logs = [];
+  const world = { search: [repo('maker/tiny-lint')], readmes: { 'maker/tiny-lint': badge('sam') }, creators: ['sam'], channelType: 0 };
+  const calls = fakeWorld(world);
+  await showcase({ log: (line) => logs.push(line) }).run();
+  assert.match(logs[0], /not a forum channel/);
+
+  world.channelType = 15;
+  world.fail = { [`/channels/${FORUM}/threads`]: [() => new Response(JSON.stringify({ code: 50013 }), { status: 403 })] };
+  await showcase({ log: (line) => logs.push(line) }).run();
+  assert.match(logs[1], /Embed Links/);
+  assert.equal(posts(calls).length, 0);
+});
