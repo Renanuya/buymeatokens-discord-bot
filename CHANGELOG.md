@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Optional project showcase: posts each repository with a buymeatokens badge in its README to a forum channel, once.
+
 ## 2.0.0
 
 - First public source release of the buymeatokens Discord bot under AGPL v3.0.

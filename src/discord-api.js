@@ -31,10 +31,13 @@ function apiBases() {
 /**
  * One REST call. Tries each API base in turn, but only moves on when a base can't be reached at all: an HTTP error is
  * Discord's answer and is returned as is. Throws when no base answers.
+ *
+ * Pass `base` (the base an earlier call was answered from) for a call that must not be sent twice: it is tried there
+ * once, because a call that timed out may still have gone through.
  */
-async function discord(method, path, { token, body } = {}) {
+async function discord(method, path, { token, body, base: only } = {}) {
   const failures = [];
-  for (const base of apiBases()) {
+  for (const base of only ? [only] : apiBases()) {
     try {
       const headers = { 'User-Agent': USER_AGENT };
       if (token) headers.Authorization = `Bot ${token}`;

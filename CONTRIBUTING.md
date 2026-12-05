@@ -17,7 +17,8 @@ Tests use in-process Discord REST and Gateway doubles. For a manual check, follo
 | `src/gateway.js` | Gateway session lifecycle, heartbeats and reconnects. |
 | `src/setup-command.js` | Setup authorization and posting, replacement and cleanup. |
 | `src/role-message.js` | Discord Components V2 card and its banner attachment. |
-| `test/` | Node.js tests for the Gateway, setup command and card. |
+| `src/showcase.js` | Forum posts for repositories with a buymeatokens badge in their README. |
+| `test/` | Node.js tests for the Gateway, setup command, card and showcase. |
 
 The role card's banner lives in `assets/roles-banner.png`. Its HTML source is `assets/roles-banner.html`. Render the 566 × 155 CSS-pixel layout at roughly 2.83× when updating the PNG.
 
