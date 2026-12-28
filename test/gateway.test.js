@@ -24,6 +24,7 @@ function fakeClock() {
     clearTimeout: (id) => timers.delete(id),
     setInterval: (fn, ms) => add(fn, ms, ms),
     clearInterval: (id) => timers.delete(id),
+    pending: () => timers.size,
     async advance(ms) {
       const end = now + ms;
       for (;;) {
@@ -177,6 +178,75 @@ test('resumes a dropped session on its resume URL without identifying again', as
   assert.equal(t.gateway.identifies, 1);
 });
 
+test('retries a silent new connection without spending an identify', async () => {
+  const t = setup();
+  t.gateway.start();
+  await flush();
+  const first = t.sockets.last();
+  await t.clock.advance(19_999);
+  assert.equal(first.closedWith, null);
+  await t.clock.advance(1);
+  assert.equal(first.closedWith, 4000);
+  assert.equal(t.gateway.identifies, 0);
+  await t.clock.advance(9_999);
+  assert.equal(t.sockets.all.length, 1);
+  await t.clock.advance(1);
+  assert.equal(t.sockets.all.length, 2);
+  assert.equal(t.requests.length, 2);
+  const second = t.sockets.last();
+  second.server(HELLO);
+  assert.equal(second.sent[0].op, 2);
+  second.server(ready());
+  assert.equal(t.clock.pending(), 1); // only the first heartbeat remains
+  await t.clock.advance(20_000);
+  assert.equal(second.closedWith, null);
+  assert.equal(second.sent[1].op, 1);
+});
+
+test('retries a silent resume with backoff and keeps the session resumable', async () => {
+  const t = setup();
+  const first = await online(t);
+  first.drop(1006);
+  await t.clock.advance(1_000);
+  const silent = t.sockets.last();
+  await t.clock.advance(20_000);
+  assert.equal(silent.closedWith, 4000);
+  await t.clock.advance(19_999);
+  assert.equal(t.sockets.all.length, 2);
+  assert.equal(t.clock.pending(), 1);
+  await t.clock.advance(1);
+  const next = t.sockets.last();
+  assert.notEqual(next, silent);
+  assert.equal(next.url, 'wss://resume.discord.gg/?v=10&encoding=json');
+  next.server(HELLO);
+  assert.deepEqual(next.sent[0], { op: 6, d: { token: 'test-token', session_id: 'session-1', seq: 1 } });
+  assert.equal(t.gateway.identifies, 1);
+  assert.equal(t.requests.length, 1);
+});
+
+test('clears the Hello timeout on close, replacement and stop', async () => {
+  const t = setup();
+  t.gateway.start();
+  await flush();
+  const first = t.sockets.last();
+  assert.equal(t.clock.pending(), 1);
+  first.drop(1006);
+  assert.equal(t.clock.pending(), 1); // reconnect, not the old timeout
+  await t.clock.advance(10_000);
+  const second = t.sockets.last();
+  assert.notEqual(second, first);
+  // A reconnect request can replace the socket before Hello arrives.
+  second.server({ op: 7, d: null });
+  assert.equal(t.clock.pending(), 1);
+  await t.clock.advance(1_000);
+  assert.notEqual(t.sockets.last(), second);
+  assert.equal(t.clock.pending(), 1);
+  t.gateway.stop();
+  assert.equal(t.clock.pending(), 0);
+  await t.clock.advance(60_000);
+  assert.equal(t.sockets.all.length, 3);
+});
+
 test('treats an unanswered heartbeat as a dead connection and resumes', async () => {
   const t = setup();
   const ws = await online(t);
@@ -227,7 +297,9 @@ test('spaces identifies out and backs off while sessions keep failing', async ()
   const t = setup();
   const identifiedAt = [];
   t.gateway.start();
-  for (let i = 0; i < 30; i += 1) {
+  // Respond before the Hello timeout so this test isolates invalid sessions,
+  // rather than mixing them with silent connections.
+  for (let i = 0; i < 180; i += 1) {
     await flush();
     const ws = t.sockets.last();
     if (ws && ws.readyState === 1 && ws.sent.length === 0) {
@@ -235,7 +307,7 @@ test('spaces identifies out and backs off while sessions keep failing', async ()
       if (ws.sent[0]?.op === 2) identifiedAt.push(t.clock.now());
       ws.server({ op: 9, d: false });
     }
-    await t.clock.advance(60_000);
+    await t.clock.advance(10_000);
   }
   // Within 30 minutes of constant failures: a handful of identifies, never closer than the spacing, slowing down.
   assert.ok(identifiedAt.length >= 4 && identifiedAt.length <= 10, `identified ${identifiedAt.length} times`);
