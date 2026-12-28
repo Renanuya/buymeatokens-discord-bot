@@ -31,7 +31,7 @@ function readShowcaseConfig(env) {
   const githubToken = (env.GITHUB_TOKEN ?? '').trim();
   if (!githubToken) throw new Error('The showcase needs GITHUB_TOKEN: GitHub code search refuses anonymous requests.');
   const minutes = (env.SHOWCASE_INTERVAL_MINUTES ?? '').trim() ? Number(env.SHOWCASE_INTERVAL_MINUTES) : DEFAULT_INTERVAL_MINUTES;
-  if (!(minutes >= 5)) throw new Error('SHOWCASE_INTERVAL_MINUTES must be 5 or more.');
+  if (!(minutes >= 5 && minutes <= 1440)) throw new Error('SHOWCASE_INTERVAL_MINUTES must be between 5 and 1440.');
   return { forumId, githubToken, intervalMs: minutes * 60_000 };
 }
 

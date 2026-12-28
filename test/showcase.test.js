@@ -74,10 +74,14 @@ const posts = (calls) => calls.filter((call) => call.startsWith('POST'));
 test('the showcase is off by default and needs a forum channel, a GitHub token and a sane interval', () => {
   assert.equal(readShowcaseConfig({}), null);
   assert.deepEqual(readShowcaseConfig({ SHOWCASE_FORUM_CHANNEL_ID: FORUM, GITHUB_TOKEN: ' t ' }), { forumId: FORUM, githubToken: 't', intervalMs: 30 * 60_000 });
+  assert.equal(readShowcaseConfig({ SHOWCASE_FORUM_CHANNEL_ID: FORUM, GITHUB_TOKEN: 't', SHOWCASE_INTERVAL_MINUTES: '5' }).intervalMs, 5 * 60_000);
   assert.equal(readShowcaseConfig({ SHOWCASE_FORUM_CHANNEL_ID: FORUM, GITHUB_TOKEN: 't', SHOWCASE_INTERVAL_MINUTES: '10' }).intervalMs, 600_000);
+  assert.equal(readShowcaseConfig({ SHOWCASE_FORUM_CHANNEL_ID: FORUM, GITHUB_TOKEN: 't', SHOWCASE_INTERVAL_MINUTES: '1440' }).intervalMs, 1440 * 60_000);
   assert.throws(() => readShowcaseConfig({ SHOWCASE_FORUM_CHANNEL_ID: FORUM }), /GITHUB_TOKEN/);
   assert.throws(() => readShowcaseConfig({ SHOWCASE_FORUM_CHANNEL_ID: 'showcase', GITHUB_TOKEN: 't' }), /channel ID/);
-  assert.throws(() => readShowcaseConfig({ SHOWCASE_FORUM_CHANNEL_ID: FORUM, GITHUB_TOKEN: 't', SHOWCASE_INTERVAL_MINUTES: '1' }), /5 or more/);
+  for (const minutes of ['1', '1441', '40000', 'Infinity']) {
+    assert.throws(() => readShowcaseConfig({ SHOWCASE_FORUM_CHANNEL_ID: FORUM, GITHUB_TOKEN: 't', SHOWCASE_INTERVAL_MINUTES: minutes }), /between 5 and 1440/);
+  }
 });
 
 test('repository text is escaped and repositories are remembered by owner and name', () => {
