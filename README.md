@@ -47,7 +47,7 @@ On PowerShell, use `Copy-Item .env.example .env`. Enter your test bot token in `
 | `SHOWCASE_FORUM_CHANNEL_ID` | Forum channel that gets a post for each repository with a buymeatokens badge in its README. Leave empty to turn the [showcase](docs/setup.md#showcase-projects-in-a-forum) off. |
 | `GITHUB_TOKEN` | Required by the showcase. A GitHub token with no permissions, used to search READMEs. |
 | `SHOWCASE_INTERVAL_MINUTES` | Minutes between showcase checks (5 to 1440). Defaults to `30`. |
-| `PORT` | Optional port for `GET /healthz`. Returns `200` when connected and `503` while waiting or reconnecting. |
+| `PORT` | Optional whole-number port from 1 to 65535 for `GET /healthz`. Leave unset or blank to disable. Returns `200` when connected and `503` while waiting or reconnecting. |
 | `DISCORD_API` | Optional Discord API address (for example a proxy) used by the setup command and showcase, e.g. `https://discord.com/api/v10`. Without it, the bot tries `discord.com` then `canary.discord.com`; with it, only that address is used. It does not affect the Gateway connection. The bot token is sent to this address, so use only a trusted one. |
 
 See the [setup guide](docs/setup.md) for command permissions, Docker, systemd and troubleshooting.
