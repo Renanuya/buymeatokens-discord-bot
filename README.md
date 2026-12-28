@@ -1,9 +1,6 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/logo-dark.svg">
-  <img src=".github/assets/logo.svg" width="72" height="72" alt="buymeatokens logo">
-</picture>
+<img src="https://raw.githubusercontent.com/Renanuya/buymeatokens-oss/main/.github/assets/logo.svg" width="72" height="72" alt="buymeatokens logo">
 
 # buymeatokens-discord-bot
 
