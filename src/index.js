@@ -5,6 +5,7 @@ const { loadEnv, botToken } = require('./discord-api');
 const { Gateway, MESSAGE_CONTENT } = require('./gateway');
 const { isSetupCommand, runSetup, readSetupConfig } = require('./setup-command');
 const { Showcase, readShowcaseConfig } = require('./showcase');
+const { readHealthPort } = require('./health-config');
 
 loadEnv();
 const token = botToken();
@@ -20,7 +21,9 @@ if (typeof globalThis.WebSocket !== 'function') {
 const GUILD_MESSAGES = 1 << 9;
 let setup;
 let showcase;
+let healthPort;
 try {
+  healthPort = readHealthPort(process.env);
   setup = readSetupConfig(process.env);
   const config = readShowcaseConfig(process.env);
   if (config) showcase = new Showcase({ token, ...config });
@@ -52,7 +55,7 @@ if (showcase) {
 }
 
 // For uptime checks: 200 while online, 503 while connecting.
-if (process.env.PORT) {
+if (healthPort !== null) {
   http
     .createServer((req, res) => {
       if (req.method === 'GET' && req.url === '/healthz') {
@@ -63,7 +66,7 @@ if (process.env.PORT) {
       }
       res.writeHead(404).end();
     })
-    .listen(Number(process.env.PORT), () => console.log(`Health check on :${process.env.PORT}/healthz`));
+    .listen(healthPort, () => console.log(`Health check on :${healthPort}/healthz`));
 }
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
