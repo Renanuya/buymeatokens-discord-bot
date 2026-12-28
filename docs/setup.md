@@ -43,7 +43,7 @@ A forum that requires a tag on every post refuses the bot's posts. Turn that req
 
 ## Run with Docker
 
-Create `.env` from the repository example. Set `PORT=8080` if you want the optional health endpoint on the host.
+Create `.env` from the repository example. Set `PORT=8080` if you want the optional health endpoint on the host. Use a whole-number port from 1 to 65535, or leave it blank to disable the endpoint.
 
 ```sh
 docker build -t buymeatokens-discord-bot .
