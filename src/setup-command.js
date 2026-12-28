@@ -15,8 +15,8 @@ function readSetupConfig(env) {
   const userIds = (env.SETUP_USER_IDS ?? '').trim();
   if (!guildId && !userIds) return null;
 
-  const users = new Set(userIds.split(/[\s,]+/));
-  if (!SNOWFLAKE.test(guildId) || [...users].some((id) => !SNOWFLAKE.test(id))) {
+  const users = new Set(userIds.split(/[\s,]+/).filter(Boolean));
+  if (!SNOWFLAKE.test(guildId) || users.size === 0 || [...users].some((id) => !SNOWFLAKE.test(id))) {
     throw new Error('Set SETUP_GUILD_ID to a Discord server ID and SETUP_USER_IDS to one or more Discord user IDs, or leave both blank.');
   }
   return { guildId, users };

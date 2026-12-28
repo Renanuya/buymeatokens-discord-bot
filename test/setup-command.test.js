@@ -44,6 +44,10 @@ test('accepts multiple setup users and has no default allowlist', () => {
   const config = readSetupConfig({ SETUP_GUILD_ID: GUILD, SETUP_USER_IDS: `${OWNER}, ${secondUser}` });
   assert.deepEqual(config, { guildId: GUILD, users: new Set([OWNER, secondUser]) });
   assert.equal(isSetupCommand(command('!setup', { author: { id: secondUser } }), BOT, config), true);
+  for (const value of [`${OWNER},`, `,${OWNER}`, `${OWNER},,${secondUser}`]) {
+    const parsed = readSetupConfig({ SETUP_GUILD_ID: GUILD, SETUP_USER_IDS: value });
+    assert.equal(parsed.users.has(OWNER), true, value);
+  }
   assert.equal(readSetupConfig({}), null);
   assert.equal(isSetupCommand(command('!setup'), BOT, readSetupConfig({})), false);
 });
@@ -54,6 +58,7 @@ test('rejects incomplete or malformed setup configuration', () => {
   assert.throws(() => readSetupConfig({ SETUP_USER_IDS: OWNER }), message);
   assert.throws(() => readSetupConfig({ SETUP_GUILD_ID: 'server-name', SETUP_USER_IDS: OWNER }), message);
   assert.throws(() => readSetupConfig({ SETUP_GUILD_ID: GUILD, SETUP_USER_IDS: `${OWNER}, invalid` }), message);
+  assert.throws(() => readSetupConfig({ SETUP_GUILD_ID: GUILD, SETUP_USER_IDS: ',' }), message);
 });
 
 /** Discord's side: records every call and answers like the API. */
