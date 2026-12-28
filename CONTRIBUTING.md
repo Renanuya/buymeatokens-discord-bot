@@ -6,6 +6,7 @@ Use [GitHub Issues](https://github.com/Renanuya/buymeatokens-discord-bot/issues)
 
 ```sh
 npm ci
+npm run lint
 npm test
 ```
 
@@ -26,7 +27,7 @@ The role card's banner lives in `assets/roles-banner.png`. Its HTML source is `a
 
 1. Fork the repository and branch from `main`. Small fixes can go straight to a pull request. Open an issue first for a new feature or a change to how the bot interacts with Discord.
 2. Keep the change focused. Include a regression test for changed behavior and update [the example configuration](.env.example) and [setup guide](docs/setup.md) when needed.
-3. Run `npm test`. For card or permission changes, describe what you verified in a test server, with a screenshot if the card changed. For a Docker change, build the image and check that it can load the banner.
+3. Run `npm run lint` and `npm test`. For card or permission changes, describe what you verified in a test server, with a screenshot if the card changed. For a Docker change, build the image and check that it can load the banner.
 4. Write the pull request in English and explain the user impact. Mention GitHub or Discord configuration needed to verify the change.
 
 Contributions are licensed under the repository's [AGPL v3.0 license](LICENSE).
