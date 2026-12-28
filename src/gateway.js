@@ -25,6 +25,7 @@ const IDENTIFY_SPACING_MS = 5_500;
 const MAX_BACKOFF_MS = 10 * 60_000;
 const FATAL_RETRY_MS = 30 * 60_000;
 const REQUEST_TIMEOUT_MS = 10_000;
+const HELLO_TIMEOUT_MS = 20_000;
 
 /** A custom status ("Verifying roles · buymeatokens.com"), shown under the bot's name. */
 function presence(statusText) {
@@ -76,6 +77,7 @@ class Gateway {
     this.firstBeat = null;
     this.beats = null;
     this.timer = null;
+    this.helloTimer = null;
     this.stopped = false;
   }
 
@@ -90,6 +92,7 @@ class Gateway {
     this.state = 'stopped';
     this.readySince = null;
     this.clearTimeout(this.timer);
+    this.stopHelloTimeout();
     this.stopHeartbeat();
     // A 1000 close ends the session on Discord's side, so it can't be resumed afterwards.
     this.forgetSession();
@@ -207,6 +210,13 @@ class Gateway {
     ws.addEventListener('error', () => {
       // A close event follows; it decides what happens next.
     });
+    this.helloTimer = this.setTimeout(() => {
+      if (ws !== this.ws) return;
+      this.failures += 1;
+      const ms = this.jitter(this.backoff());
+      this.log(`No Hello from Discord; reconnecting in ${Math.round(ms / 1000)} s.`);
+      this.replace(ws, true, ms);
+    }, HELLO_TIMEOUT_MS);
   }
 
   send(ws, payload) {
@@ -224,6 +234,7 @@ class Gateway {
 
     switch (message.op) {
       case OP.HELLO:
+        this.stopHelloTimeout();
         this.startHeartbeat(ws, message.d.heartbeat_interval);
         if (resume) {
           this.send(ws, { op: OP.RESUME, d: { token: this.token, session_id: this.sessionId, seq: this.seq } });
@@ -293,6 +304,7 @@ class Gateway {
   onClose(ws, event) {
     if (ws !== this.ws) return;
     this.ws = null;
+    this.stopHelloTimeout();
     this.stopHeartbeat();
     if (this.stopped) return;
     this.state = 'connecting';
@@ -326,6 +338,7 @@ class Gateway {
   replace(ws, resumable, ms) {
     if (!resumable) this.forgetSession();
     this.ws = null;
+    this.stopHelloTimeout();
     this.stopHeartbeat();
     this.state = 'connecting';
     this.readySince = null;
@@ -335,6 +348,11 @@ class Gateway {
       // already closed
     }
     this.later(ms, () => this.connect());
+  }
+
+  stopHelloTimeout() {
+    this.clearTimeout(this.helloTimer);
+    this.helloTimer = null;
   }
 
   startHeartbeat(ws, interval) {
