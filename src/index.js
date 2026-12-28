@@ -1,6 +1,7 @@
 'use strict';
 
 const http = require('node:http');
+const { healthHandler } = require('./health');
 const { loadEnv, botToken } = require('./discord-api');
 const { Gateway, MESSAGE_CONTENT } = require('./gateway');
 const { isSetupCommand, runSetup, readSetupConfig } = require('./setup-command');
@@ -54,15 +55,7 @@ if (showcase) {
 // For uptime checks: 200 while online, 503 while connecting.
 if (process.env.PORT) {
   http
-    .createServer((req, res) => {
-      if (req.method === 'GET' && req.url === '/healthz') {
-        const ready = gateway.state === 'ready';
-        res.writeHead(ready ? 200 : 503, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-        res.end(JSON.stringify({ state: gateway.state, readySince: gateway.readySince }));
-        return;
-      }
-      res.writeHead(404).end();
-    })
+    .createServer(healthHandler(gateway))
     .listen(Number(process.env.PORT), () => console.log(`Health check on :${process.env.PORT}/healthz`));
 }
 
