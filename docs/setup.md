@@ -29,7 +29,7 @@ The bot can give every public repository with a buymeatokens badge in its README
 1. Copy the forum channel's ID into `SHOWCASE_FORUM_CHANNEL_ID`. The buymeatokens community forum is `1575550725532942366`.
 2. Create a [GitHub token](https://github.com/settings/personal-access-tokens) and copy it into `GITHUB_TOKEN`. A fine-grained token with no permissions is enough. GitHub code search refuses requests without one.
 3. Give the bot **View Channel**, **Send Messages**, **Embed Links** and **Read Message History** in the forum. In a forum, **Send Messages** is shown as **Create Posts**.
-4. Restart the bot. It checks on start and then every 30 minutes. Set `SHOWCASE_INTERVAL_MINUTES` to change that (5 or more).
+4. Restart the bot. It checks on start and then every 30 minutes. Set `SHOWCASE_INTERVAL_MINUTES` to change that (5 to 1440).
 
 How it decides:
 
