@@ -22,6 +22,7 @@ const DEFAULT_INTERVAL_MINUTES = 30;
 const SEARCH_PAGES_MAX = 10;
 const DISCORD_RETRIES = 3;
 const GUILD_FORUM = 15;
+const IS_COMPONENTS_V2 = 1 << 15;
 
 /** Null when the showcase is off. Throws when it is configured but can't work. */
 function readShowcaseConfig(env) {
@@ -60,6 +61,20 @@ const plain = (text) => text.replace(/[\\`*_~|>[\]()]/g, '\\$&');
 
 /** "https://github.com/Owner/Repo" -> "owner/repo". Posts are also remembered by GitHub's repository ID. */
 const repoKey = (url) => String(url ?? '').match(REPO_URL)?.[1].toLowerCase() ?? null;
+
+/**
+ * The repository ID line and the address in one of the bot's posts. It is a card; the bot's first posts were embeds.
+ * Only the card's last text is the bot's own: the ones above it hold the repository's words.
+ */
+function postedRepo(message) {
+  const embed = message.embeds?.[0];
+  if (embed) return { line: embed.footer?.text, url: embed.url };
+  const parts = message.components?.[0]?.components ?? [];
+  return {
+    line: parts.findLast((part) => part.type === 10)?.content.replace(/^-# /, ''),
+    url: parts.find((part) => part.type === 1)?.components[0]?.url,
+  };
+}
 
 /** A tag's attribute as written in GitHub's rendered HTML, or null. */
 const attr = (tag, name) => tag.match(new RegExp(`\\s${name}="([^"]*)"`, 'i'))?.[1].replace(/&amp;/g, '&') ?? null;
@@ -217,10 +232,10 @@ class Showcase {
         if (error instanceof DiscordError && error.status === 404) continue;
         throw error;
       }
-      const embed = starter.embeds?.[0];
-      const id = embed?.footer?.text?.match(REPO_ID)?.[1];
+      const { line, url } = postedRepo(starter);
+      const id = line?.match(REPO_ID)?.[1];
       if (id) posted.add(`id:${id}`);
-      const key = repoKey(embed?.url);
+      const key = repoKey(url);
       if (key) posted.add(key);
     }
     return posted;
@@ -280,22 +295,29 @@ class Showcase {
     return null;
   }
 
-  /** The forum post: the project name as its title, and an embed with the description and both links. */
+  /** The forum post: the project name as its title, and a card like the bot's role card with the description and both links. */
   post(repo, creator) {
     return {
       name: repo.name.slice(0, 100),
       message: {
-        embeds: [
+        flags: IS_COMPONENTS_V2,
+        components: [
           {
-            title: repo.name.slice(0, 256),
-            url: repo.html_url,
-            description: plain(repo.description || 'No description yet.').slice(0, 2000),
-            fields: [
-              { name: 'Repository', value: repo.html_url },
-              { name: 'Support the creator', value: `${SITE}/${creator}` },
+            type: 17,
+            components: [
+              { type: 10, content: `## ${plain(repo.name.slice(0, 256))}` },
+              { type: 10, content: plain(repo.description || 'No description yet.').slice(0, 2000) },
+              { type: 14, divider: true, spacing: 1 },
+              // How the post is recognized later, also after the repository is renamed or moved. See postedRepo.
+              { type: 10, content: `-# GitHub repository ID ${repo.id}` },
+              {
+                type: 1,
+                components: [
+                  { type: 2, style: 5, label: 'Repository', url: repo.html_url },
+                  { type: 2, style: 5, label: 'Support the creator', url: `${SITE}/${creator}` },
+                ],
+              },
             ],
-            // How the post is recognized later, also after the repository is renamed or moved.
-            footer: { text: `GitHub repository ID ${repo.id}` },
           },
         ],
         allowed_mentions: { parse: [] },

@@ -1,12 +1,10 @@
-<div align="center">
-
 <img src="https://raw.githubusercontent.com/Renanuya/buymeatokens-oss/main/.github/assets/logo.svg" width="72" height="72" alt="buymeatokens logo">
 
 # buymeatokens-discord-bot
 
 **The Discord bot behind the buymeatokens community.**
 
-Keep BMT online and publish the card that lets community members verify their Creator and Contributor roles.
+Keep the bot online and publish the card that lets community members verify their Creator and Contributor roles.
 Built with Node.js and the Discord Gateway, with zero runtime dependencies.
 
 [Website](https://buymeatokens.com) · [Discord](https://discord.gg/CbaChQphmW) · [Platform source](https://github.com/Renanuya/buymeatokens-oss) · [Setup guide](docs/setup.md) · [Contributing](CONTRIBUTING.md)
@@ -14,8 +12,7 @@ Built with Node.js and the Discord Gateway, with zero runtime dependencies.
 [![CI](https://github.com/Renanuya/buymeatokens-discord-bot/actions/workflows/ci.yml/badge.svg)](https://github.com/Renanuya/buymeatokens-discord-bot/actions/workflows/ci.yml)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-1c1c1e)](LICENSE)
 [![Node.js 22+](https://img.shields.io/badge/Node.js-22%2B-339933?logo=node.js&logoColor=white)](.nvmrc)
-[![Buy me AI tokens](https://buymeatokens.com/api/badge/berk)](https://buymeatokens.com/berk?ref=badge)
-</div>
+[![Buy me AI tokens](https://buymeatokens.com/api/badge/berk?style=flat)](https://buymeatokens.com/berk?ref=badge)
 
 ## How it works
 

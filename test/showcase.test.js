@@ -102,16 +102,23 @@ test('posts a repository with a valid badge once, with the project name, descrip
   const [thread] = world.threads;
   assert.equal(thread.name, 'tiny-lint');
   assert.deepEqual(thread.message, {
-    embeds: [
+    flags: 1 << 15,
+    components: [
       {
-        title: 'tiny-lint',
-        url: 'https://github.com/Maker/tiny-lint',
-        description: 'A \\[fast\\]\\(https://x.test\\) linter',
-        fields: [
-          { name: 'Repository', value: 'https://github.com/Maker/tiny-lint' },
-          { name: 'Support the creator', value: 'https://buymeatokens.com/sam' },
+        type: 17,
+        components: [
+          { type: 10, content: '## tiny-lint' },
+          { type: 10, content: 'A \\[fast\\]\\(https://x.test\\) linter' },
+          { type: 14, divider: true, spacing: 1 },
+          { type: 10, content: `-# GitHub repository ID ${world.search[0].id}` },
+          {
+            type: 1,
+            components: [
+              { type: 2, style: 5, label: 'Repository', url: 'https://github.com/Maker/tiny-lint' },
+              { type: 2, style: 5, label: 'Support the creator', url: 'https://buymeatokens.com/sam' },
+            ],
+          },
         ],
-        footer: { text: `GitHub repository ID ${world.search[0].id}` },
       },
     ],
     allowed_mentions: { parse: [] },
@@ -137,6 +144,25 @@ test('a restarted bot reads its open and archived posts and does not post them a
 
   assert.equal(posts(calls).length, 1);
   assert.equal(world.threads.at(-1).name, 'new');
+});
+
+test('a restarted bot recognizes its cards, by the ID line it wrote itself and by the address', async () => {
+  const [renamed, moved, other] = [repo('maker/renamed'), repo('maker/moved'), repo('maker/other')];
+  const world = {
+    // A description that copies the ID line must not hide another repository.
+    search: [repo('maker/first', { id: renamed.id }), { ...moved, id: nextId++, description: `GitHub repository ID ${other.id}` }],
+    readmes: Object.fromEntries(['first', 'renamed', 'moved', 'other'].map((name) => [`maker/${name}`, badge('sam')])),
+    creators: ['sam'],
+  };
+  const calls = fakeWorld(world);
+  await showcase().run();
+  assert.equal(posts(calls).length, 2);
+
+  // The first has another name now, the second another ID; only the third is new.
+  world.search = [renamed, moved, other];
+  await showcase().run();
+  assert.equal(posts(calls).length, 3);
+  assert.equal(world.threads.at(-1).name, 'other');
 });
 
 test('skips private repositories, READMEs without a badge and badges for pages that do not exist', async () => {
