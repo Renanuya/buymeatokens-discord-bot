@@ -10,7 +10,7 @@ const { name } = require('../package.json');
 const { USER_AGENT } = require('./discord-api');
 
 const DEFAULT_API = 'https://discord.com/api/v10';
-const OP = { DISPATCH: 0, HEARTBEAT: 1, IDENTIFY: 2, RESUME: 6, RECONNECT: 7, INVALID_SESSION: 9, HELLO: 10, ACK: 11 };
+const OP = { DISPATCH: 0, HEARTBEAT: 1, IDENTIFY: 2, PRESENCE: 3, RESUME: 6, RECONNECT: 7, INVALID_SESSION: 9, HELLO: 10, ACK: 11 };
 /** Closes after which connecting again can't help until someone fixes the token or the app. */
 const FATAL_CLOSE = new Set([4004, 4010, 4011, 4012, 4013, 4014]);
 /** Closed for asking for an intent the app hasn't enabled in the Developer Portal. */
@@ -26,6 +26,8 @@ const MAX_BACKOFF_MS = 10 * 60_000;
 const FATAL_RETRY_MS = 30 * 60_000;
 const REQUEST_TIMEOUT_MS = 10_000;
 const HELLO_TIMEOUT_MS = 20_000;
+/** Time each custom status is shown. Discord allows 120 Gateway events a minute, so this is far below the limit. */
+const STATUS_INTERVAL_MS = 30_000;
 
 /** A custom status ("Verifying roles · buymeatokens.com"), shown under the bot's name. */
 function presence(statusText) {
@@ -41,12 +43,15 @@ class Gateway {
   /**
    * @param {object} options
    * @param {string} options.token The bot token.
-   * @param {string} [options.statusText] The custom status.
+   * @param {string[]} [options.statusTexts] The custom statuses. With more than one, they take turns.
    * Everything else (WebSocket, fetch, timers, random, now, log, api) is injectable for tests.
    */
   constructor(options) {
     this.token = options.token;
-    this.presence = presence(options.statusText);
+    this.statusTexts = options.statusTexts ?? [];
+    this.statusIndex = 0;
+    this.statusTimer = null;
+    this.presence = presence(this.statusTexts[0]);
     /** What to subscribe to. A privileged intent the portal refuses is dropped and the bot stays online without it. */
     this.intents = options.intents ?? 0;
     /** Called with (type, data) for every event; errors in it are logged, never fatal. */
@@ -94,6 +99,8 @@ class Gateway {
     this.clearTimeout(this.timer);
     this.stopHelloTimeout();
     this.stopHeartbeat();
+    this.clearInterval(this.statusTimer);
+    this.statusTimer = null;
     // A 1000 close ends the session on Discord's side, so it can't be resumed afterwards.
     this.forgetSession();
     const ws = this.ws;
@@ -299,6 +306,15 @@ class Gateway {
     this.state = 'ready';
     this.readySince = this.now();
     this.log(text);
+    if (this.statusTexts.length > 1) this.statusTimer ??= this.setInterval(() => this.nextStatus(), STATUS_INTERVAL_MS);
+  }
+
+  /** Shows the next custom status. While reconnecting it waits, so no status is skipped. */
+  nextStatus() {
+    if (this.state !== 'ready') return;
+    this.statusIndex = (this.statusIndex + 1) % this.statusTexts.length;
+    this.presence = presence(this.statusTexts[this.statusIndex]);
+    this.send(this.ws, { op: OP.PRESENCE, d: this.presence });
   }
 
   onClose(ws, event) {
@@ -387,4 +403,4 @@ class Gateway {
   }
 }
 
-module.exports = { Gateway, presence, MIN_IDENTIFIES_LEFT, IDENTIFY_SPACING_MS, MESSAGE_CONTENT };
+module.exports = { Gateway, presence, MIN_IDENTIFIES_LEFT, IDENTIFY_SPACING_MS, STATUS_INTERVAL_MS, MESSAGE_CONTENT };
