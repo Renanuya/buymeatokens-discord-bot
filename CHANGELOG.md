@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The custom status changes every 30 seconds. `STATUS_TEXT` takes several texts separated by `|`.
+- The official bot takes its avatar and app icon from the logo on buymeatokens.com when it starts. Self-hosted bots keep their own.
 - Optional project showcase: posts each repository with a buymeatokens badge in its README to a forum channel, once.
 
 ## 2.0.0

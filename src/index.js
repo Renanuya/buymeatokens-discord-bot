@@ -7,6 +7,8 @@ const { Gateway, MESSAGE_CONTENT } = require('./gateway');
 const { isSetupCommand, runSetup, readSetupConfig } = require('./setup-command');
 const { Showcase, readShowcaseConfig } = require('./showcase');
 const { readHealthPort } = require('./health-config');
+const { readStatusTexts } = require('./status');
+const { isOfficialBot, updateLogo } = require('./logo');
 
 loadEnv();
 const token = botToken();
@@ -33,12 +35,18 @@ try {
   process.exit(1);
 }
 let setupRunning = false;
+let logoUpdated = false;
 
 const gateway = new Gateway({
   token,
-  statusText: process.env.STATUS_TEXT ?? 'Verifying roles · buymeatokens.com',
+  statusTexts: readStatusTexts(process.env),
   intents: setup ? GUILD_MESSAGES | MESSAGE_CONTENT : 0,
   onDispatch: async (type, data) => {
+    if (type === 'READY' && !logoUpdated && isOfficialBot(data)) {
+      logoUpdated = true;
+      await updateLogo({ token, log: gateway.log });
+      return;
+    }
     if (type !== 'MESSAGE_CREATE' || setupRunning || !isSetupCommand(data, gateway.userId, setup)) return;
     setupRunning = true;
     try {

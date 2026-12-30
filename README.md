@@ -16,7 +16,7 @@ Built with Node.js and the Discord Gateway, with zero runtime dependencies.
 
 ## How it works
 
-1. The bot connects to the Discord Gateway, sets its custom status and resumes its session after a disconnect when Discord allows it.
+1. The bot connects to the Discord Gateway, rotates its custom statuses and resumes its session after a disconnect when Discord allows it.
 2. An authorized user runs `!setup` or mentions the bot with `setup`. The bot posts the role card and removes its older cards from the channel's 50 most recent messages.
 3. **Get your roles** opens the site's verification flow. The [buymeatokens interaction handler](https://github.com/Renanuya/buymeatokens-oss/blob/main/src/app/api/discord/interactions/route.ts) receives the click and checks GitHub eligibility for both roles.
 
@@ -38,7 +38,7 @@ On PowerShell, use `Copy-Item .env.example .env`. Enter your test bot token in `
 | Variable | Purpose |
 | --- | --- |
 | `DISCORD_BOT_TOKEN` | Required. The bot token from your app's Bot tab in the Discord Developer Portal. |
-| `STATUS_TEXT` | Custom status. Defaults to `Verifying roles · buymeatokens.com`. Leave empty for no custom status. |
+| `STATUS_TEXT` | Custom statuses separated by a vertical bar; they take turns every 30 seconds. Leave it unset for the [default list](src/status.js), or empty for no custom status. |
 | `SETUP_GUILD_ID` | Discord server ID where the setup command is allowed. |
 | `SETUP_USER_IDS` | Comma-separated Discord user IDs allowed to run setup. Set both setup variables to enable the command. |
 | `SHOWCASE_FORUM_CHANNEL_ID` | Forum channel that gets a post for each repository with a buymeatokens badge in its README. Leave empty to turn the [showcase](docs/setup.md#showcase-projects-in-a-forum) off. |

@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { Gateway, MIN_IDENTIFIES_LEFT, IDENTIFY_SPACING_MS } = require('../src/gateway');
+const { Gateway, MIN_IDENTIFIES_LEFT, IDENTIFY_SPACING_MS, STATUS_INTERVAL_MS } = require('../src/gateway');
 
 const flush = async () => {
   for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve));
@@ -82,7 +82,7 @@ function fakeSockets() {
   return { all, FakeWebSocket, last: () => all[all.length - 1] };
 }
 
-function setup({ limits = [], status = 200 } = {}) {
+function setup({ limits = [], status = 200, statusTexts = ['Verifying roles'] } = {}) {
   const clock = fakeClock();
   const sockets = fakeSockets();
   const requests = [];
@@ -99,7 +99,7 @@ function setup({ limits = [], status = 200 } = {}) {
   };
   const gateway = new Gateway({
     token: 'test-token',
-    statusText: 'Verifying roles',
+    statusTexts,
     WebSocket: sockets.FakeWebSocket,
     fetch,
     random: () => 0.5,
@@ -428,4 +428,29 @@ test('stays online without Message Content when the portal has it off, instead o
   second.drop(4014, 'Disallowed intent(s).'); // still refused without it: a real misconfiguration, so wait
   await t.clock.advance(29 * 60_000);
   assert.equal(t.sockets.all.length, 2);
+});
+
+test('custom statuses take turns, wait out a reconnect and stop with the bot', async () => {
+  const t = setup({ statusTexts: ['one', 'two', 'three'] });
+  const shown = (ws) => ws.sent.filter((m) => m.op === 3).map((m) => m.d.activities[0].state);
+  const first = await online(t);
+  first.server({ op: 11 });
+  assert.equal(first.sent[0].d.presence.activities[0].state, 'one');
+  await t.clock.advance(STATUS_INTERVAL_MS);
+  first.server({ op: 11 });
+  assert.deepEqual(shown(first), ['two']);
+
+  first.drop(1006);
+  await t.clock.advance(1_000);
+  const second = t.sockets.last();
+  await t.clock.advance(18_000); // still no Hello
+  second.server(HELLO);
+  second.server({ op: 0, t: 'RESUMED', s: 2, d: {} });
+  await t.clock.advance(STATUS_INTERVAL_MS);
+  second.server({ op: 11 });
+  await t.clock.advance(STATUS_INTERVAL_MS);
+  assert.deepEqual(shown(second), ['three', 'one']);
+
+  t.gateway.stop();
+  assert.equal(t.clock.pending(), 0);
 });
