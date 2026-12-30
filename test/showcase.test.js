@@ -86,6 +86,10 @@ test('the showcase is off by default and needs a forum channel, a GitHub token a
 
 test('repository text is escaped and repositories are remembered by owner and name', () => {
   assert.equal(plain('[free](https://evil.test) *now*'), '\\[free\\]\\(https://evil.test\\) \\*now\\*');
+  // A description can't be bigger than the card's own title, or pass for the bot's small print.
+  assert.equal(plain('# Loud'), '\\# Loud');
+  assert.equal(plain('-# GitHub repository ID 1'), '-\\# GitHub repository ID 1');
+  assert.equal(plain('Tools for C# and F#'), 'Tools for C# and F#');
   assert.equal(repoKey('https://github.com/Maker/Tiny-Lint'), 'maker/tiny-lint');
   assert.equal(repoKey('https://example.com/maker/tiny-lint'), null);
   assert.equal(repoKey(undefined), null);
@@ -123,6 +127,14 @@ test('posts a repository with a valid badge once, with the project name, descrip
     ],
     allowed_mentions: { parse: [] },
   });
+});
+
+test('a description of nothing but spaces is posted as no description', async () => {
+  const world = { search: [repo('Maker/tiny-lint', { description: '   ' })], readmes: { 'Maker/tiny-lint': badge('Sam') }, creators: ['sam'] };
+  fakeWorld(world);
+  await showcase().run();
+
+  assert.equal(world.threads[0].message.components[0].components[1].content, 'No description yet.');
 });
 
 test('a restarted bot reads its open and archived posts and does not post them again', async () => {

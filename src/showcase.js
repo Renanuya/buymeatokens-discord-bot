@@ -56,8 +56,8 @@ class DiscordError extends Error {
   }
 }
 
-/** Repository text is shown as plain text: no masked links or formatting from a description. */
-const plain = (text) => text.replace(/[\\`*_~|>[\]()]/g, '\\$&');
+/** Repository text is shown as plain text: no masked links, formatting, headings or small print from a description. */
+const plain = (text) => text.replace(/[\\`*_~|>[\]()]/g, '\\$&').replace(/^(\s*-?)#/gm, '$1\\#');
 
 /** "https://github.com/Owner/Repo" -> "owner/repo". Posts are also remembered by GitHub's repository ID. */
 const repoKey = (url) => String(url ?? '').match(REPO_URL)?.[1].toLowerCase() ?? null;
@@ -306,7 +306,7 @@ class Showcase {
             type: 17,
             components: [
               { type: 10, content: `## ${plain(repo.name.slice(0, 256))}` },
-              { type: 10, content: plain(repo.description || 'No description yet.').slice(0, 2000) },
+              { type: 10, content: plain(repo.description?.trim() || 'No description yet.').slice(0, 2000) },
               { type: 14, divider: true, spacing: 1 },
               // How the post is recognized later, also after the repository is renamed or moved. See postedRepo.
               { type: 10, content: `-# GitHub repository ID ${repo.id}` },
