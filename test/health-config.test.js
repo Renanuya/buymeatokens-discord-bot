@@ -15,19 +15,32 @@ const startup = `
   globalThis.WebSocket = class { constructor() { throw new Error('Unexpected WebSocket'); } };
   const { Gateway } = require('./src/gateway');
   Gateway.prototype.start = () => console.log('Stub gateway started');
-  require('node:http').createServer = () => ({
-    listen(port, callback) {
+  const { EventEmitter } = require('node:events');
+  require('node:http').createServer = () => {
+    const server = new EventEmitter();
+    server.listen = (port, callback) => {
       console.log('Stub health port:', port);
-      callback();
-    },
-  });
+      if (process.env.HEALTH_TEST_ERROR) {
+        const error = new Error('synthetic test error');
+        error.code = process.env.HEALTH_TEST_ERROR;
+        process.nextTick(() => server.emit('error', error));
+      } else {
+        callback();
+      }
+      return server;
+    };
+    return server;
+  };
   require('./src/index');
 `;
 
-function start(port) {
+function start(port, errorCode) {
   return spawnSync(process.execPath, ['-e', startup], {
     cwd: root,
-    env: port === undefined ? {} : { PORT: port },
+    env: {
+      ...(port === undefined ? {} : { PORT: port }),
+      ...(errorCode ? { HEALTH_TEST_ERROR: errorCode } : {}),
+    },
     encoding: 'utf8',
     timeout: 3000,
   });
@@ -68,4 +81,25 @@ test('readHealthPort returns a port or null and rejects invalid values', () => {
   for (const value of ['abc', '0', '-1', '65536', '99999', '80.5', 'Infinity']) {
     assert.throws(() => readHealthPort({ PORT: value }), /^Error: PORT must be a number from 1 to 65535\.$/);
   }
+});
+
+
+test('busy health port produces a clear PORT message without a stack trace', () => {
+  const result = start('8080', 'EADDRINUSE');
+  assert.equal(result.status, 1);
+  assert.equal(
+    result.stderr.trim(),
+    'Port 8080 is already in use. Change PORT or stop the other program.',
+  );
+  assert.doesNotMatch(result.stderr, /\n\s+at /);
+});
+
+test('inaccessible health port produces a clear PORT message without a stack trace', () => {
+  const result = start('8080', 'EACCES');
+  assert.equal(result.status, 1);
+  assert.equal(
+    result.stderr.trim(),
+    'Cannot use port 8080. Change PORT to a port the bot is allowed to use.',
+  );
+  assert.doesNotMatch(result.stderr, /\n\s+at /);
 });
