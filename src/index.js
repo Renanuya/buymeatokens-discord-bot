@@ -2,7 +2,7 @@
 
 const http = require('node:http');
 const { healthHandler } = require('./health');
-const { loadEnv, botToken } = require('./discord-api');
+const { loadEnv, botToken, readApiBases } = require('./discord-api');
 const { Gateway, MESSAGE_CONTENT } = require('./gateway');
 const { isSetupCommand, runSetup, readSetupConfig } = require('./setup-command');
 const { Showcase, readShowcaseConfig } = require('./showcase');
@@ -26,6 +26,7 @@ let setup;
 let showcase;
 let healthPort;
 try {
+  readApiBases(process.env);
   healthPort = readHealthPort(process.env);
   setup = readSetupConfig(process.env);
   const config = readShowcaseConfig(process.env);
