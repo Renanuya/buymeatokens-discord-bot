@@ -24,8 +24,20 @@ function botToken() {
 }
 
 /** DISCORD_API when set, otherwise discord.com and then canary.discord.com (reachable where discord.com is blocked). */
-function apiBases() {
-  return process.env.DISCORD_API ? [process.env.DISCORD_API.replace(/\/+$/, '')] : APIS;
+function readApiBases(env = process.env) {
+  const raw = (env.DISCORD_API ?? '').trim();
+  if (!raw) return APIS;
+
+  let url = null;
+  try {
+    url = new URL(raw);
+  } catch {
+    // Reported with the setting's name below.
+  }
+  if (!url || (url.protocol !== 'http:' && url.protocol !== 'https:')) {
+    throw new Error('DISCORD_API must be a valid http: or https: address, like https://discord.com/api/v10.');
+  }
+  return [url.toString().replace(/\/+$/, '')];
 }
 
 /**
@@ -37,7 +49,7 @@ function apiBases() {
  */
 async function discord(method, path, { token, body, base: only } = {}) {
   const failures = [];
-  for (const base of only ? [only] : apiBases()) {
+  for (const base of only ? [only] : readApiBases()) {
     try {
       const headers = { 'User-Agent': USER_AGENT };
       if (token) headers.Authorization = `Bot ${token}`;
@@ -72,4 +84,4 @@ function explain(status, data) {
   return `Discord answered HTTP ${status}${code}: ${data?.message ?? ''}`;
 }
 
-module.exports = { loadEnv, botToken, discord, explain, USER_AGENT };
+module.exports = { loadEnv, botToken, readApiBases, discord, explain, USER_AGENT };
