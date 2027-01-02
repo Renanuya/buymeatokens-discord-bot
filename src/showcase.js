@@ -6,21 +6,19 @@
 // which repositories they are about, so a restart never posts a repository twice. A post whose outcome is unknown
 // (Discord timed out or answered 5xx) is never sent again blindly: the forum is read again first.
 
-const { discord, explain, USER_AGENT } = require('./discord-api');
+const { USER_AGENT } = require('./discord-api');
+const { Feed, RetryLater, DiscordError, plain, TIMEOUT_MS } = require('./feed');
 
 const SITE = 'https://buymeatokens.com';
-const GITHUB = 'https://api.github.com';
 const SEARCH = '"buymeatokens.com/api/badge" filename:README';
 const SITE_HOSTS = new Set(['buymeatokens.com', 'www.buymeatokens.com']);
 const PROFILE_PATH = /^\/([a-z0-9][a-z0-9-]*)\/?$/i;
 const BADGE_PATH = /^\/api\/badge\/([a-z0-9][a-z0-9-]*)(?:\.svg)?$/i;
 const REPO_ID = /^GitHub repository ID (\d+)$/;
 const REPO_URL = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)$/i;
-const TIMEOUT_MS = 10_000;
 const DEFAULT_INTERVAL_MINUTES = 30;
 /** GitHub serves at most 1000 search results. */
 const SEARCH_PAGES_MAX = 10;
-const DISCORD_RETRIES = 3;
 const GUILD_FORUM = 15;
 const IS_COMPONENTS_V2 = 1 << 15;
 
@@ -35,29 +33,6 @@ function readShowcaseConfig(env) {
   if (!(minutes >= 5 && minutes <= 1440)) throw new Error('SHOWCASE_INTERVAL_MINUTES must be between 5 and 1440.');
   return { forumId, githubToken, intervalMs: minutes * 60_000 };
 }
-
-/** A rate limit or a temporary failure: the run stops and nothing is asked again before `at`. */
-class RetryLater extends Error {
-  constructor(message, at = 0) {
-    super(message);
-    this.at = at;
-  }
-}
-
-/** Discord's answer to a call that failed, with its HTTP status. */
-class DiscordError extends Error {
-  constructor(status, data) {
-    super(
-      status === 403
-        ? 'Missing permission in the showcase forum. The bot needs View Channel, Send Messages, Embed Links and Read Message History.'
-        : explain(status, data),
-    );
-    this.status = status;
-  }
-}
-
-/** Repository text is shown as plain text: no masked links, formatting, headings or small print from a description. */
-const plain = (text) => text.replace(/[\\`*_~|>[\]()]/g, '\\$&').replace(/^(\s*-?)#/gm, '$1\\#');
 
 /** "https://github.com/Owner/Repo" -> "owner/repo". Posts are also remembered by GitHub's repository ID. */
 const repoKey = (url) => String(url ?? '').match(REPO_URL)?.[1].toLowerCase() ?? null;
@@ -107,7 +82,7 @@ function badgeCreators(html) {
   return creators;
 }
 
-class Showcase {
+class Showcase extends Feed {
   /**
    * @param {object} options
    * @param {string} options.token The bot token.
@@ -117,88 +92,42 @@ class Showcase {
    * now, sleep and log are injectable for tests.
    */
   constructor(options) {
-    this.token = options.token;
+    super({
+      name: 'Showcase',
+      permissions: 'Missing permission in the showcase forum. The bot needs View Channel, Send Messages, Embed Links and Read Message History.',
+      ...options,
+      intervalMs: options.intervalMs ?? DEFAULT_INTERVAL_MINUTES * 60_000,
+    });
     this.forumId = options.forumId;
-    this.githubToken = options.githubToken;
-    this.intervalMs = options.intervalMs ?? DEFAULT_INTERVAL_MINUTES * 60_000;
-    this.now = options.now ?? Date.now;
-    this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
-    this.log = options.log ?? ((...args) => console.log(new Date().toISOString(), ...args));
     /** GitHub IDs ("id:1") and names ("owner/repo") of the repositories that already have a post; null when the forum must be read (again) first. */
     this.posted = null;
-    /** The API base Discord last answered from. Posts go there only, once. */
-    this.base = undefined;
     /** Usernames whose buymeatokens page was seen to exist. */
     this.creators = new Set();
-    this.notBefore = 0;
-    this.running = false;
-    this.timer = null;
   }
 
-  start() {
-    this.run();
-    this.timer = setInterval(() => this.run(), this.intervalMs);
-  }
-
-  stop() {
-    clearInterval(this.timer);
-  }
-
-  /** One pass: search, verify, post what is new. Never throws; a failure is logged and the next run tries again. */
-  async run() {
-    if (this.running || this.now() < this.notBefore) return;
-    this.running = true;
-    try {
-      this.posted ??= await this.loadPosted();
-      for (const repo of await this.searchRepos()) {
-        const keys = [`id:${repo.id}`, repo.full_name.toLowerCase()];
-        if (keys.some((key) => this.posted.has(key))) continue;
-        const creator = await this.creatorOf(repo.full_name);
-        if (!creator) continue;
-        try {
-          await this.api('POST', `/channels/${this.forumId}/threads`, this.post(repo, creator));
-        } catch (error) {
-          // One post Discord refuses (a forum that requires a tag, say) must not hold back the others.
-          if (error instanceof DiscordError && error.status === 400) {
-            this.log(`Showcase: could not post ${repo.full_name}. ${error.message}`);
-            continue;
-          }
-          // Anything else may have created the post all the same. Forget what we know, so the next run reads the
-          // forum before it posts anything; if that read fails, nothing is posted.
-          this.posted = null;
-          throw error;
-        }
-        for (const key of keys) this.posted.add(key);
-        this.log(`Showcase: posted ${repo.full_name} (${creator}).`);
-      }
-    } catch (error) {
-      if (error instanceof RetryLater) this.notBefore = error.at;
-      this.log(`Showcase: ${error.message} Trying again ${error.at > this.now() ? `after ${new Date(error.at).toISOString()}` : 'on the next run'}.`);
-    } finally {
-      this.running = false;
-    }
-  }
-
-  /**
-   * A Discord call that waits out rate limits and throws DiscordError on any other failure. Only reads fall back to
-   * the second API base; a write is sent once, to the base that answered last, so a lost answer is never replayed.
-   */
-  async api(method, path, body) {
-    for (let attempt = 0; ; attempt++) {
-      let res;
+  /** One pass: search, verify, post what is new. */
+  async pass() {
+    this.posted ??= await this.loadPosted();
+    for (const repo of await this.searchRepos()) {
+      const keys = [`id:${repo.id}`, repo.full_name.toLowerCase()];
+      if (keys.some((key) => this.posted.has(key))) continue;
+      const creator = await this.creatorOf(repo.full_name);
+      if (!creator) continue;
       try {
-        res = await discord(method, path, { token: this.token, body, base: method === 'GET' ? undefined : this.base });
+        await this.api('POST', `/channels/${this.forumId}/threads`, this.post(repo, creator));
       } catch (error) {
-        throw new RetryLater(error.message);
+        // One post Discord refuses (a forum that requires a tag, say) must not hold back the others.
+        if (error instanceof DiscordError && error.status === 400) {
+          this.log(`Showcase: could not post ${repo.full_name}. ${error.message}`);
+          continue;
+        }
+        // Anything else may have created the post all the same. Forget what we know, so the next run reads the
+        // forum before it posts anything; if that read fails, nothing is posted.
+        this.posted = null;
+        throw error;
       }
-      this.base = res.base;
-      if (res.ok) return res.data;
-      if (res.status === 429 && attempt < DISCORD_RETRIES) {
-        await this.sleep(Math.ceil((Number(res.data.retry_after) || 5) * 1000));
-        continue;
-      }
-      if (res.status >= 500) throw new RetryLater(explain(res.status, res.data));
-      throw new DiscordError(res.status, res.data);
+      for (const key of keys) this.posted.add(key);
+      this.log(`Showcase: posted ${repo.full_name} (${creator}).`);
     }
   }
 
@@ -239,24 +168,6 @@ class Showcase {
       if (key) posted.add(key);
     }
     return posted;
-  }
-
-  async github(path, accept = 'application/vnd.github+json') {
-    let res;
-    try {
-      res = await fetch(`${GITHUB}${path}`, {
-        headers: { Accept: accept, Authorization: `Bearer ${this.githubToken}`, 'User-Agent': USER_AGENT },
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      });
-    } catch (error) {
-      throw new RetryLater(`GitHub could not be reached (${error.cause?.code ?? error.name}).`);
-    }
-    if (res.ok || res.status === 404) return res;
-    const retryAfter = Number(res.headers.get('retry-after'));
-    const reset = Number(res.headers.get('x-ratelimit-reset'));
-    const limited = res.status === 429 || retryAfter > 0 || res.headers.get('x-ratelimit-remaining') === '0';
-    const at = retryAfter > 0 ? this.now() + retryAfter * 1000 : limited && reset > 0 ? reset * 1000 : 0;
-    throw new RetryLater(limited ? 'GitHub rate limit reached.' : `GitHub answered HTTP ${res.status}.`, at);
   }
 
   /** Public repositories with the badge in a README, each once. */
