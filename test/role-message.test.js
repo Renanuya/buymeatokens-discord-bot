@@ -1,7 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { existsSync } = require('node:fs');
+const { existsSync, statSync } = require('node:fs');
 const { join } = require('node:path');
 const { test } = require('node:test');
 const { payload, BUTTON, isRoleMessage } = require('../src/role-message');
@@ -31,6 +31,7 @@ test('the role message is one V2 card within Discord limits, with the button buy
   const gallery = all.find((c) => c.type === 12);
   assert.equal(gallery.items[0].media.url, `attachment://${payload.attachments[0].filename}`);
   assert.ok(existsSync(join(__dirname, '..', 'assets', payload.attachments[0].filename)));
+  assert.ok(statSync(join(__dirname, '..', 'assets', payload.attachments[0].filename)).size < 10 * 1024 * 1024, 'within Discord’s file limit');
   assert.ok(texts.every((t) => !/[\u{1F300}-\u{1FAFF}]/u.test(t)), 'no emoji');
 });
 

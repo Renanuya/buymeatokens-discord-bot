@@ -101,7 +101,7 @@ test('!setup posts the card with its banner, removes older role messages and the
   assert.equal(post.auth, 'Bot t');
   const payload = JSON.parse(post.body.get('payload_json'));
   assert.equal(payload.flags, 1 << 15);
-  assert.equal(post.body.get('files[0]').name, 'roles-banner.png');
+  assert.equal(post.body.get('files[0]').name, 'roles-banner.gif');
   assert.ok(post.body.get('files[0]').size > 10_000);
 
   const deleted = calls.filter((c) => c.method === 'DELETE').map((c) => c.path.split('/').pop());
