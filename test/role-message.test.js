@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { existsSync } = require('node:fs');
 const { join } = require('node:path');
 const { test } = require('node:test');
-const { payload, BUTTON } = require('../src/role-message');
+const { payload, BUTTON, isRoleMessage } = require('../src/role-message');
 
 const walk = (components) => components.flatMap((c) => [c, ...walk(c.components ?? [])]);
 
@@ -32,4 +32,23 @@ test('the role message is one V2 card within Discord limits, with the button buy
   assert.equal(gallery.items[0].media.url, `attachment://${payload.attachments[0].filename}`);
   assert.ok(existsSync(join(__dirname, '..', 'assets', payload.attachments[0].filename)));
   assert.ok(texts.every((t) => !/[\u{1F300}-\u{1FAFF}]/u.test(t)), 'no emoji');
+});
+
+test('isRoleMessage finds the button inside the published V2 card', () => {
+  assert.equal(isRoleMessage(payload), true);
+});
+
+const withButton = (id) => ({
+  components: [{ type: 1, components: [{ type: 2, custom_id: id }] }],
+});
+
+test('isRoleMessage recognises current and legacy role buttons', () => {
+  for (const id of ['bmt_roles', 'bmt_verify', 'bmt_verify_creator']) {
+    assert.equal(isRoleMessage(withButton(id)), true, id);
+  }
+});
+
+test('isRoleMessage ignores unrelated buttons and plain messages', () => {
+  assert.equal(isRoleMessage(withButton('bmt_verify_other')), false);
+  assert.equal(isRoleMessage({ content: 'Hello' }), false);
 });
