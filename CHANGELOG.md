@@ -6,6 +6,7 @@
 - The official bot takes its avatar and app icon from the logo on buymeatokens.com when it starts. Self-hosted bots keep their own.
 - Optional project showcase: posts each repository with a buymeatokens badge in its README to a forum channel, once.
 - Optional issue messages: announces new good first issues of the buymeatokens repositories in a text channel.
+- The role card's banner is an animated GIF.
 - Optional modmail: direct messages to the bot open a post in the moderators' forum, and moderators answer from there.
 - The bot hides the moderators' forum, and the articles forum of the official server, from everyone else.
 - Optional Safety & Help card, kept up to date in its own channel.

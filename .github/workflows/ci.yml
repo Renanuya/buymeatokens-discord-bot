@@ -60,6 +60,6 @@ jobs:
             const assert = require("node:assert/strict");
             const { roleMessageForm } = require("./src/role-message");
             const file = roleMessageForm().get("files[0]");
-            assert.equal(file.name, "roles-banner.png");
+            assert.equal(file.name, "roles-banner.gif");
             assert.ok(file.size > 0);
           '

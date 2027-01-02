@@ -7,7 +7,7 @@
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 
-const BANNER = 'roles-banner.png';
+const BANNER = 'roles-banner.gif';
 /** Answered by buymeatokens.com (src/lib/discord-roles.ts): checks both roles in one GitHub sign-in. */
 const BUTTON = 'bmt_roles';
 /** Every button a role message has ever carried; older role messages are recognised and replaced by these. */
@@ -41,8 +41,8 @@ const card = {
       ],
     },
     text(
-      '-# Verification checks your GitHub account and pull-request history. The private reply disappears 10 seconds ' +
-        'after you open the verification link.',
+      '-# Signing in only reads your public GitHub profile and pull requests. The reply disappears 10 seconds after ' +
+        'you use it.',
     ),
   ],
 };
@@ -58,7 +58,7 @@ const payload = {
 function roleMessageForm() {
   const form = new FormData();
   form.append('payload_json', JSON.stringify(payload));
-  form.append('files[0]', new Blob([readFileSync(join(__dirname, '..', 'assets', BANNER))], { type: 'image/png' }), BANNER);
+  form.append('files[0]', new Blob([readFileSync(join(__dirname, '..', 'assets', BANNER))], { type: 'image/gif' }), BANNER);
   return form;
 }
 

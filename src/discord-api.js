@@ -9,6 +9,8 @@ const { repository, version } = require('../package.json');
 
 const APIS = ['https://discord.com/api/v10', 'https://canary.discord.com/api/v10'];
 const TIMEOUT_MS = 10_000;
+/** For a card with pictures: the role card's GIF is almost 10 MB, which a slow line needs time for. */
+const UPLOAD_TIMEOUT_MS = 60_000;
 const USER_AGENT = `DiscordBot (${repository.url}, ${version})`;
 
 /** Loads <repo>/.env when there is one. Variables already set in the environment win. */
@@ -58,7 +60,7 @@ async function discord(method, path, { token, body, base: only } = {}) {
         method,
         headers,
         body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined,
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.timeout(body instanceof FormData ? UPLOAD_TIMEOUT_MS : TIMEOUT_MS),
       });
       const data = await res.json().catch(() => ({}));
       return { ok: res.ok, status: res.status, data, base };
