@@ -65,9 +65,22 @@ if (showcase) {
 
 // For uptime checks: 200 while online, 503 while connecting.
 if (healthPort !== null) {
-  http
-    .createServer(healthHandler(gateway))
-    .listen(healthPort, () => console.log(`Health check on :${healthPort}/healthz`));
+  const healthServer = http.createServer(healthHandler(gateway));
+
+  healthServer.on('error', (error) => {
+    if (error.code === 'EADDRINUSE') {
+      console.error(`Port ${healthPort} is already in use. Change PORT or stop the other program.`);
+    } else if (error.code === 'EACCES') {
+      console.error(`Cannot use port ${healthPort}. Change PORT to a port the bot is allowed to use.`);
+    } else {
+      console.error(`Health server error: ${error.message}`);
+    }
+    process.exit(1);
+  });
+
+  healthServer.listen(healthPort, () => {
+    console.log(`Health check on :${healthPort}/healthz`);
+  });
 }
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
