@@ -6,6 +6,7 @@ const { loadEnv, botToken, readApiBases } = require('./discord-api');
 const { Gateway, MESSAGE_CONTENT } = require('./gateway');
 const { isSetupCommand, runSetup, readSetupConfig } = require('./setup-command');
 const { Showcase, readShowcaseConfig } = require('./showcase');
+const { IssueFeed, readIssueFeedConfig } = require('./issue-feed');
 const { readHealthPort } = require('./health-config');
 const { readStatusTexts } = require('./status');
 const { isOfficialBot, updateLogo } = require('./logo');
@@ -24,6 +25,7 @@ if (typeof globalThis.WebSocket !== 'function') {
 const GUILD_MESSAGES = 1 << 9;
 let setup;
 let showcase;
+let issueFeed;
 let healthPort;
 try {
   readApiBases(process.env);
@@ -31,6 +33,8 @@ try {
   setup = readSetupConfig(process.env);
   const config = readShowcaseConfig(process.env);
   if (config) showcase = new Showcase({ token, ...config });
+  const issueConfig = readIssueFeedConfig(process.env);
+  if (issueConfig) issueFeed = new IssueFeed({ token, ...issueConfig });
 } catch (error) {
   console.error(error.message);
   process.exit(1);
@@ -63,6 +67,10 @@ if (showcase) {
   console.log('Showcasing badge repositories in the forum channel.');
   showcase.start();
 }
+if (issueFeed) {
+  console.log('Announcing new good first issues.');
+  issueFeed.start();
+}
 
 // For uptime checks: 200 while online, 503 while connecting.
 if (healthPort !== null) {
@@ -88,6 +96,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
     gateway.stop();
     showcase?.stop();
+    issueFeed?.stop();
     setTimeout(() => process.exit(0), 500).unref();
   });
 }

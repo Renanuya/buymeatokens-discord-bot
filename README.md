@@ -44,8 +44,9 @@ On PowerShell, use `Copy-Item .env.example .env`. Enter your test bot token in `
 | `SHOWCASE_FORUM_CHANNEL_ID` | Forum channel that gets a post for each repository with a buymeatokens badge in its README. Leave empty to turn the [showcase](docs/setup.md#showcase-projects-in-a-forum) off. |
 | `GITHUB_TOKEN` | Required by the showcase. A GitHub token with no permissions, used to search READMEs. |
 | `SHOWCASE_INTERVAL_MINUTES` | Minutes between showcase checks (5 to 1440). Defaults to `30`. |
+| `ISSUES_CHANNEL_ID` | Text channel that [announces new good first issues](docs/setup.md#announce-good-first-issues) of the buymeatokens repositories. Leave empty to turn it off. |
 | `PORT` | Optional whole-number port from 1 to 65535 for `GET /healthz`. Leave unset or blank to disable. Returns `200` when connected and `503` while waiting or reconnecting. |
-| `DISCORD_API` | Optional Discord API address (for example a proxy) used by the setup command and showcase, e.g. `https://discord.com/api/v10`. Must be a valid `http:` or `https:` address; invalid values stop startup with an error naming `DISCORD_API`. Blank or unset tries `discord.com` then `canary.discord.com`; set uses only that address. It does not affect the Gateway connection. The bot token is sent to this address, so use only a trusted one. |
+| `DISCORD_API` | Optional Discord API address (for example a proxy) used by the setup command, showcase and issue announcements, e.g. `https://discord.com/api/v10`. Must be a valid `http:` or `https:` address; invalid values stop startup with an error naming `DISCORD_API`. Blank or unset tries `discord.com` then `canary.discord.com`; set uses only that address. It does not affect the Gateway connection. The bot token is sent to this address, so use only a trusted one. |
 
 See the [setup guide](docs/setup.md) for command permissions, Docker, systemd and troubleshooting.
 
