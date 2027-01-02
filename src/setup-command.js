@@ -52,15 +52,27 @@ async function runSetup(message, { token, botId, log = console.log }) {
     return { ok: false, reason };
   }
 
+  // The new card is live. A failed cleanup step must not prevent the next one.
+  async function cleanup(method, path, action) {
+    try {
+      const res = await discord(method, path, { token });
+      if (res.ok) return res;
+      log(`!setup: could not ${action}. ${explain(res.status, res.data)}`);
+    } catch (error) {
+      log(`!setup: could not ${action}. ${error.message}`);
+    }
+    return null;
+  }
+
   // Remove older role cards from the bot among the recent messages in this channel.
   let removed = 0;
-  const recent = await discord('GET', `/channels/${channel}/messages?limit=50`, { token }).catch(() => null);
-  for (const old of recent?.ok ? recent.data : []) {
+  const messages = `/channels/${channel}/messages`;
+  const recent = await cleanup('GET', `${messages}?limit=50`, 'read channel history');
+  for (const old of recent?.data ?? []) {
     if (old.id === posted.data.id || old.author?.id !== botId || !isRoleMessage(old)) continue;
-    const res = await discord('DELETE', `/channels/${channel}/messages/${old.id}`, { token }).catch(() => null);
-    if (res?.ok) removed += 1;
+    if (await cleanup('DELETE', `${messages}/${old.id}`, `remove role message ${old.id}`)) removed += 1;
   }
-  await discord('DELETE', `/channels/${channel}/messages/${message.id}`, { token }).catch(() => null);
+  await cleanup('DELETE', `${messages}/${message.id}`, 'remove the setup command');
 
   log(`!setup: posted the role message ${posted.data.id} in ${channel}, removed ${removed} older one(s).`);
   return { ok: true, id: posted.data.id, removed };
