@@ -108,6 +108,37 @@ test('!setup posts the card with its banner, removes older role messages and the
   assert.deepEqual(deleted, ['old-two-buttons', 'old-v2', '900000000000000001']);
 });
 
+test('a history failure is logged and setup still removes the command', async () => {
+  const logs = [];
+  const calls = [];
+  globalThis.fetch = async (url, { method }) => {
+    calls.push(method);
+    if (method === 'POST') return Response.json({ id: 'new-message' });
+    if (method === 'GET') return Response.json({ code: 50013 }, { status: 403 });
+    return new Response(null, { status: 204 });
+  };
+  const result = await runSetup(command('!setup'), { token: 't', botId: BOT, log: (line) => logs.push(line) });
+  assert.deepEqual(result, { ok: true, id: 'new-message', removed: 0 });
+  assert.deepEqual(calls, ['POST', 'GET', 'DELETE']);
+  assert.match(logs[0], /history.*Missing permission \(code 50013\)/);
+});
+
+test('setup logs failed deletions separately and counts only the cards removed', async () => {
+  const logs = [];
+  globalThis.fetch = async (url, { method }) => {
+    if (method === 'POST') return Response.json({ id: 'new-message' });
+    if (method === 'GET') return Response.json([roleMessage('old'), roleMessage('other')]);
+    if (url.endsWith('/old')) return Response.json({ code: 10008 }, { status: 404 });
+    if (url.endsWith('/other')) return new Response(null, { status: 204 });
+    throw new TypeError('fetch failed', { cause: { code: 'ETIMEDOUT' } });
+  };
+  const result = await runSetup(command('!setup'), { token: 't', botId: BOT, log: (line) => logs.push(line) });
+  assert.deepEqual(result, { ok: true, id: 'new-message', removed: 1 });
+  assert.match(logs[0], /role message old.*Not found \(code 10008\)/);
+  assert.match(logs[1], /command.*ETIMEDOUT/);
+  assert.equal(logs.length, 3); // Two failures and the posting summary.
+});
+
 test('a failed post is explained in the channel and nothing is deleted', async () => {
   const calls = mockDiscord({ post: () => Response.json({ code: 50013, message: 'Missing Permissions' }, { status: 403 }) });
   const result = await runSetup(command('!setup'), { token: 't', botId: BOT, log: () => {} });
