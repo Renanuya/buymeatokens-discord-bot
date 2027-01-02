@@ -22,12 +22,14 @@ Tests use in-process Discord REST and Gateway doubles. For a manual check, follo
 | `src/issue-feed.js` | Channel messages for new good first issues. |
 | `src/modmail.js` | Direct messages to the moderators and their answers. |
 | `src/private-forums.js` | Hides the team's forums from everyone but the moderators. |
-| `src/safety-message.js` | The Safety & Help card and its banner attachment. |
+| `src/safety-message.js` | The Safety & Help card and its pictures. |
 | `src/report-commands.js` | Registers the report commands on the official server. |
 | `src/feed.js` | What the features above share: timer, GitHub and Discord calls, rate limits. |
 | `test/` | Node.js tests for the Gateway and each feature. |
 
 The cards' banners are `assets/roles-banner.png` and `assets/safety-banner.png`, each with its HTML source next to it. Render the 566 × 155 CSS-pixel layout at roughly 2.83× when updating a PNG.
+
+The Safety & Help card's GIFs come from `assets/guides.html`: open it with `#report` or `#message`, call `seek(ms)` every 50 ms up to `duration`, capture the 560 × 400 page at 1.5× and join the frames with ffmpeg at 20 frames a second.
 
 ## Open a pull request
 

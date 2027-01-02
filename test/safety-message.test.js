@@ -23,8 +23,13 @@ function fakeChannel(messages = []) {
     if (path.endsWith('/users/@me')) return Response.json({ id: BOT });
     if (method === 'GET') return Response.json(messages);
     writes.push({ method, path });
-    assert.equal(body.get('files[0]').name, 'safety-banner.png');
-    assert.ok(body.get('files[0]').size > 10_000);
+    const { attachments, components } = JSON.parse(body.get('payload_json'));
+    const files = attachments.map(({ id }) => body.get(`files[${id}]`));
+    assert.deepEqual(files.map(({ name }) => name), ['safety-banner.png', 'safety-report.gif', 'safety-message.gif']);
+    assert.ok(files.every(({ size }) => size > 10_000));
+    assert.ok(files.reduce((sum, { size }) => sum + size, 0) < 5_000_000, 'small enough to upload quickly');
+    const shown = components[0].components.filter(({ type }) => type === 12).map(({ items }) => items[0].media.url);
+    assert.deepEqual(shown, files.map(({ name }) => `attachment://${name}`));
     const message = { id: 'card', author: { id: BOT }, ...JSON.parse(body.get('payload_json')) };
     messages.splice(0, messages.length, message, ...messages.filter(({ id }) => id !== 'card'));
     return Response.json(message);

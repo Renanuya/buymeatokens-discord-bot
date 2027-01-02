@@ -1,0 +1,101 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+/* The moving pictures on the Safety & Help card. Open with #report or #message; seek(ms) draws a moment and `duration` is the length.
+   Colours, sizes, corners and shadows are the dark theme of the site's design system, icons its SolidGlyph set and the coin src/lib/coin.ts, all in buymeatokens-oss. */
+@font-face{font-family:"Inter";font-weight:400;src:url("https://cdn.jsdelivr.net/npm/@fontsource/inter/files/inter-latin-400-normal.woff2")}
+@font-face{font-family:"Inter";font-weight:600;src:url("https://cdn.jsdelivr.net/npm/@fontsource/inter/files/inter-latin-600-normal.woff2")}
+:root{--paper:#090909;--surface:#111111;--raised:#141414;--raised-edge:#212121;--tile:#1c1c1c;--tile-active:#2c2c2c;--line:#1f1f1f;--ink:#ffffff;--muted:#919191;--lilac:#242424;--iris:#5b6cf2;--fuel-text:#aeb8fa;--field-edge:#636363;--focus:#cdd2fb;--action:#ffffff;--on-action:#000000;--scrim:#000;--dot-on:#10b981;
+--shadow-menu:0 20px 40px -20px rgba(28,28,30,.45);--shadow-dialog:0 30px 60px -30px rgba(28,28,30,.55)}
+*{box-sizing:border-box;margin:0}
+html,body{width:560px;height:400px;overflow:hidden;background:var(--paper);color:var(--ink);font:400 14px/20px "Inter"}
+b{font-weight:600}svg{display:block;fill:currentColor}
+#stage{position:relative;width:560px;height:400px}
+.bar{height:48px;display:flex;align-items:center;gap:8px;padding:0 20px;background:var(--surface);border-bottom:1px solid var(--line);font-size:15px;font-weight:600}
+.bar>span:first-child{color:var(--muted)}
+.chat{position:absolute;inset:48px 0 0 0;padding:20px}
+.withlist .chat{right:180px}
+.msg{display:flex;gap:12px;padding:8px;border-radius:12px;margin-bottom:8px}
+.msg.on{background:var(--tile)}
+.av{flex:none;width:40px;height:40px;border-radius:12px;background:var(--lilac);display:grid;place-items:center;font-weight:600;font-size:13px}
+.av svg{width:28px;height:28px}
+.msg small,.note{font-size:12px;line-height:16px;color:var(--muted)}
+.link{color:var(--fuel-text)}
+.pill{display:inline-block;border-radius:9999px;background:var(--iris);color:#fff;font-size:11px;line-height:16px;padding:0 8px;margin-left:4px;font-weight:600}
+.field{height:44px;border-radius:12px;background:var(--tile);padding:0 16px;display:flex;align-items:center;color:var(--muted)}
+.field.typed{color:var(--ink)}
+.chat>.field{position:absolute;left:20px;right:20px;bottom:20px}
+.list{position:absolute;top:48px;right:0;bottom:0;width:180px;background:var(--surface);border-left:1px solid var(--line);padding:20px 12px}
+.row{display:flex;align-items:center;gap:8px;padding:8px;border-radius:12px;margin-top:4px}
+.row.on{background:var(--tile)}
+.row .av{width:32px;height:32px;border-radius:8px;font-size:11px;position:relative}.row .av svg{width:20px;height:20px}
+.dot{position:absolute;right:-2px;bottom:-2px;width:10px;height:10px;border-radius:9999px;background:var(--dot-on)}
+.menu{position:absolute;width:180px;padding:8px;border-radius:16px;background:var(--raised);border:1px solid var(--raised-edge);box-shadow:var(--shadow-menu)}
+.item{height:36px;border-radius:8px;padding:0 12px;display:flex;align-items:center;justify-content:space-between}
+.item svg{width:12px;height:12px;color:var(--muted)}
+.item.on{background:var(--tile-active)}
+.scrim{position:absolute;inset:0;background:var(--scrim);opacity:.6}
+.dialog{position:absolute;left:80px;top:56px;width:400px;padding:20px;border-radius:20px;background:var(--raised);border:1px solid var(--raised-edge);box-shadow:var(--shadow-dialog)}
+.dialog h1{font-size:20px;line-height:28px;font-weight:600;margin-bottom:16px}
+.area{height:88px;margin-top:8px;border-radius:12px;border:1px solid var(--field-edge);padding:12px 16px}
+.dialog .area{border-color:var(--focus)}
+.dialog .note{margin-top:4px}
+.btn{width:96px;height:40px;margin:16px 0 0 auto;border-radius:9999px;background:var(--action);color:var(--on-action);font-weight:600;display:grid;place-items:center}
+.profile{position:absolute;right:192px;top:84px;width:260px;padding:20px;border-radius:16px;background:var(--raised);border:1px solid var(--raised-edge);box-shadow:var(--shadow-menu)}
+.profile .av{width:56px;height:56px;border-radius:16px;margin-bottom:12px}.profile .av svg{width:40px;height:40px}
+.profile .big{font-size:18px;line-height:28px;font-weight:600}.profile .field{margin-top:16px;padding:0 12px}
+.caret{display:inline-block;width:1px;height:16px;background:var(--ink);vertical-align:-3px;margin-left:1px}
+#cursor{position:absolute;width:20px;height:20px;color:var(--ink);stroke:var(--paper);stroke-width:32;paint-order:stroke}
+#click{position:absolute;width:32px;height:32px;margin:-16px;border-radius:9999px;background:var(--iris);opacity:0}
+</style></head><body><div id="stage"><div id="view"></div><div id="click"></div><svg id="cursor" viewBox="32 -16 448 544"><path d="M77.3 2.5c8.1-4.1 17.9-3.2 25.1 2.3l320 239.9c8.3 6.2 11.6 17 8.4 26.8s-12.4 16.4-22.8 16.4l-152.3 0 88.9 177.7c7.9 15.8 1.5 35-14.3 42.9s-35 1.5-42.9-14.3l-88.9-177.7-91.3 121.8c-6.2 8.3-17 11.6-26.8 8.4S64 434.3 64 424L64 24c0-9.1 5.1-17.4 13.3-21.5z"/></svg></div>
+<script>
+const coin='<svg viewBox="3.75 4.5 56.5 56.5"><circle cx="32" cy="35" r="26" fill="#5b6cf2"/><circle cx="32" cy="30.5" r="26" fill="#cdd2fb"/><circle cx="32" cy="30.5" r="20.5" fill="#dfe3fd"/><path d="M32 17.5C32.8 24.7 37.8 29.7 45 30.5C37.8 31.3 32.8 36.3 32 43.5C31.2 36.3 26.2 31.3 19 30.5C26.2 29.7 31.2 24.7 32 17.5Z" fill="#1c1c1e"/></svg>';
+const chevron='<svg viewBox="0 0 448 512" style="transform:rotate(-90deg)"><path d="M201.4 406.6c12.5 12.5 32.8 12.5 45.3 0l192-192c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L224 338.7 54.6 169.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l192 192z"/></svg>';
+const app='<span class="pill">App</span>';
+const msg=(av,name,text,on)=>`<div class="msg ${on?'on':''}"><div class="av">${av}</div><div><b>${name}</b><br>${text}</div></div>`;
+const bar=(name,sign='#')=>`<div class="bar"><span>${sign}</span>${name}</div>`;
+const typed=(text,t,from)=>text.slice(0,Math.max(0,Math.floor((t-from)/55)));
+const caret='<span class="caret"></span>';
+
+const scenes={
+  report:{
+    duration:10000,
+    path:[[0,470,330],[700,470,330],[1400,230,160],[2200,230,160],[2800,290,262],[3200,290,262],[3800,448,262],[5900,448,262],[6500,410,290],[7200,410,290],[8000,500,350]],
+    clicks:[1600,4100,6800],
+    draw(t){
+      const menu=t>=1600&&t<4100, sub=t>=2800&&t<4100, form=t>=4100&&t<6800;
+      const reason=typed('This is a scam.',t,4700);
+      return bar('general')+'<div class="chat">'+msg('A','Ada','Has anyone tried the new badge?')
+        +msg('F','free-tokens','FREE TOKENS FOR LIFE!!!<br>Claim now: <span class="link">example.invalid/free</span>',t>=1400&&t<6800)
+        +(t>=6800?msg(coin,'BMT'+app,'Thanks, your report has been sent to the moderators.<br><small>Only you can see this message.</small>'):'')
+        +(t<6800?'<div class="field">Message #general</div>':'')+'</div>'
+        +(menu?`<div class="menu" style="left:230px;top:160px"><div class="item">Reply</div><div class="item">Copy text</div><div class="item ${sub?'on':''}">Apps${chevron}</div><div class="item">Copy message link</div></div>`:'')
+        +(sub?`<div class="menu" style="left:400px;top:232px;width:152px"><div class="item ${t>=3600?'on':''}">Report message</div></div>`:'')
+        +(form?`<div class="scrim"></div><div class="dialog"><h1>Report message</h1><b>What is wrong? (optional)</b><div class="note">Only the moderators see your report.</div><div class="area">${reason}${caret}</div><div class="btn">Submit</div></div>`:'');
+    }},
+  message:{
+    duration:11000,
+    path:[[0,250,330],[700,250,330],[1400,470,112],[2000,470,112],[2600,270,262],[5000,270,262],[5600,470,340]],
+    clicks:[1700,2800],
+    draw(t){
+      const text='Hi, I need help with my role.';
+      if(t>=5000) return bar('BMT'+app,'@')+'<div class="chat">'+msg('A','Ada',text)
+        +(t>=5800?msg(coin,'BMT'+app,'The moderators have your message. They will answer you here.'):'')
+        +(t>=7600?msg(coin,'BMT'+app,'<b>Moderators:</b> Hi Ada! Which role is missing?'):'')
+        +'<div class="field">Message @BMT</div></div>';
+      const own=typed(text,t,3000);
+      return '<div class="withlist">'+bar('safety-and-help')+'<div class="chat">'+msg(coin,'BMT'+app,'Need help from a moderator? Click <span class="link">@BMT</span> and send it a message.')+'</div>'
+        +`<div class="list"><div class="note">Online</div><div class="row ${t>=1400?'on':''}"><div class="av">${coin}<i class="dot"></i></div><b>BMT</b>${app}</div><div class="row"><div class="av">A<i class="dot"></i></div>Ada</div><div class="row"><div class="av">S<i class="dot"></i></div>Sam</div></div></div>`
+        +(t>=1700?`<div class="profile"><div class="av">${coin}</div><div class="big">BMT${app}</div><div class="note">Message me to reach a moderator</div><div class="field ${own?'typed':''}"><div>${own||(t>=2800?'':'Message @BMT')}${t>=2800?caret:''}</div></div></div>`:'');
+    }}
+};
+const scene=scenes[location.hash.slice(1)]??scenes.report;
+const duration=scene.duration;
+function seek(t){
+  document.getElementById('view').innerHTML=scene.draw(t);
+  let i=scene.path.findLastIndex(([at])=>at<=t);const [a,x,y]=scene.path[i],[b,x2,y2]=scene.path[i+1]??[a+1,x,y];
+  const p=Math.min(1,(t-a)/(b-a)),e=p*p*(3-2*p),cx=x+(x2-x)*e,cy=y+(y2-y)*e;
+  const cursor=document.getElementById('cursor');cursor.style.left=cx+'px';cursor.style.top=cy+'px';
+  const since=Math.min(...scene.clicks.map((c)=>t-c+150).filter((d)=>d>=0),1e9),ring=document.getElementById('click');
+  ring.style.left=cx+'px';ring.style.top=cy+'px';ring.style.opacity=since<300?.5:0;
+}
+seek(0);
+</script></body></html>

@@ -8,6 +8,9 @@ const { join } = require('node:path');
 const { Feed } = require('./feed');
 
 const BANNER = 'safety-banner.png';
+const REPORT_GUIDE = 'safety-report.gif';
+const MESSAGE_GUIDE = 'safety-message.gif';
+const FILES = [BANNER, REPORT_GUIDE, MESSAGE_GUIDE];
 const REPORT_TITLE = '### Report a message or member';
 const IS_COMPONENTS_V2 = 1 << 15;
 const RETRY_MS = 10 * 60_000;
@@ -22,6 +25,7 @@ function readSafetyConfig(env) {
 }
 
 const text = (content) => ({ type: 10, content });
+const picture = (file, description) => ({ type: 12, items: [{ media: { url: `attachment://${file}` }, description }] });
 const divider = { type: 14, divider: true, spacing: 1 };
 
 const safetyPayload = (botId) => ({
@@ -30,35 +34,42 @@ const safetyPayload = (botId) => ({
     {
       type: 17,
       components: [
-        { type: 12, items: [{ media: { url: `attachment://${BANNER}` }, description: 'buymeatokens Safety & Help.' }] },
+        picture(BANNER, 'buymeatokens Safety & Help.'),
         text('We want this server to be safe for everyone. If something is wrong, there are two ways to tell the moderators directly.'),
         divider,
         text(
           `${REPORT_TITLE}\nRight-click a message or a username, hover over **Apps** and choose **Report message** or **Report user**, ` +
             'then submit. On a phone, press and hold the message.',
         ),
+        picture(REPORT_GUIDE, 'Right-clicking a message, choosing Apps and Report message, and submitting the form.'),
         divider,
         text(
           `### Reach a moderator\nNeed help from a moderator? Click <@${botId}> and send it a message. ` +
             'Our moderators will answer you in the same chat.',
         ),
+        picture(MESSAGE_GUIDE, 'Clicking BMT, sending it a message and getting an answer from the moderators.'),
         text('-# Only the moderators see reports and messages to the bot.'),
       ],
     },
   ],
-  attachments: [{ id: 0, filename: BANNER }],
+  attachments: FILES.map((filename, id) => ({ id, filename })),
   allowed_mentions: { parse: [] },
 });
 
-/** The message as multipart form data: the payload plus the banner it shows. */
+/** The message as multipart form data: the payload plus the pictures it shows. */
 function safetyForm(botId) {
   const form = new FormData();
   form.append('payload_json', JSON.stringify(safetyPayload(botId)));
-  form.append('files[0]', new Blob([readFileSync(join(__dirname, '..', 'assets', BANNER))], { type: 'image/png' }), BANNER);
+  for (const [i, file] of FILES.entries()) {
+    const type = file.endsWith('.gif') ? 'image/gif' : 'image/png';
+    form.append(`files[${i}]`, new Blob([readFileSync(join(__dirname, '..', 'assets', file))], { type }), file);
+  }
   return form;
 }
 
-const textsOf = (message) => (message.components?.[0]?.components ?? []).filter((part) => part.type === 10).map((part) => part.content);
+/** What the card says: its texts and the descriptions of its pictures. */
+const wordsOf = (message) =>
+  (message.components?.[0]?.components ?? []).map((part) => part.content ?? part.items?.[0]?.description).filter(Boolean);
 
 class SafetyMessage extends Feed {
   /**
@@ -82,11 +93,11 @@ class SafetyMessage extends Feed {
     const me = await this.api('GET', '/users/@me');
     const messages = `/channels/${this.channelId}/messages`;
     const recent = await this.api('GET', `${messages}?limit=100`);
-    const old = recent.find((message) => message.author?.id === me.id && textsOf(message).some((part) => part.startsWith(REPORT_TITLE)));
+    const old = recent.find((message) => message.author?.id === me.id && wordsOf(message).some((part) => part.startsWith(REPORT_TITLE)));
     if (!old) {
       await this.api('POST', messages, safetyForm(me.id));
       this.log(`${this.name}: posted.`);
-    } else if (textsOf(old).join('\n') !== textsOf(safetyPayload(me.id)).join('\n')) {
+    } else if (wordsOf(old).join('\n') !== wordsOf(safetyPayload(me.id)).join('\n')) {
       await this.api('PATCH', `${messages}/${old.id}`, safetyForm(me.id));
       this.log(`${this.name}: updated.`);
     }

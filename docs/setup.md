@@ -97,7 +97,7 @@ docker run -d --name buymeatokens-discord-bot --restart unless-stopped \
 docker logs -f buymeatokens-discord-bot
 ```
 
-For presence without health monitoring, omit the port mapping. The image runs as the non-root `node` user and includes the PNG banners of the cards.
+For presence without health monitoring, omit the port mapping. The image runs as the non-root `node` user and includes the pictures of the cards.
 
 ## Run with systemd
 
