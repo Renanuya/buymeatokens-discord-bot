@@ -20,10 +20,14 @@ Tests use in-process Discord REST and Gateway doubles. For a manual check, follo
 | `src/role-message.js` | Discord Components V2 card and its banner attachment. |
 | `src/showcase.js` | Forum posts for repositories with a buymeatokens badge in their README. |
 | `src/issue-feed.js` | Channel messages for new good first issues. |
-| `src/feed.js` | What the showcase and the issue messages share: timer, GitHub and Discord calls, rate limits. |
-| `test/` | Node.js tests for the Gateway, setup command, card, showcase and issue messages. |
+| `src/modmail.js` | Direct messages to the moderators and their answers. |
+| `src/private-forums.js` | Hides the team's forums from everyone but the moderators. |
+| `src/safety-message.js` | The Safety & Help card and its banner attachment. |
+| `src/report-commands.js` | Registers the report commands on the official server. |
+| `src/feed.js` | What the features above share: timer, GitHub and Discord calls, rate limits. |
+| `test/` | Node.js tests for the Gateway and each feature. |
 
-The role card's banner lives in `assets/roles-banner.png`. Its HTML source is `assets/roles-banner.html`. Render the 566 × 155 CSS-pixel layout at roughly 2.83× when updating the PNG.
+The cards' banners are `assets/roles-banner.png` and `assets/safety-banner.png`, each with its HTML source next to it. Render the 566 × 155 CSS-pixel layout at roughly 2.83× when updating a PNG.
 
 ## Open a pull request
 

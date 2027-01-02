@@ -56,6 +56,36 @@ How it decides:
 - **Assigned issues:** an issue someone is already working on is left out until it becomes free.
 - **No duplicates:** the channel is the record. On start the bot reads its own messages back to the introduction. If you delete the introduction, the bot posts a new one after the next restart.
 
+## Let members message the moderators
+
+Members can send the bot a direct message to reach the moderators. Each conversation is a post in a forum only the moderators see.
+
+1. Create a forum channel and copy its ID into `TICKETS_FORUM_CHANNEL_ID`. Don't make a tag required for its posts.
+2. Give the bot **View Channel**, **Manage Permissions**, **Create Posts**, **Send Messages in Posts**, **Embed Links**, **Add Reactions** and **Read Message History** there.
+3. Restart the bot. No privileged intent is needed.
+
+If everyone can see the forum, the bot makes it private on start. It gives access to itself and to each role that can moderate: one with Administrator, Manage Server, Manage Messages, Kick, Ban or Time Out Members. The log names these roles. A forum that is already private is left as it is, so you can change who sees it afterwards. While the forum is not private, nothing is posted there.
+
+The official bot does the same for the forum where buymeatokens.com posts articles waiting for review.
+
+How it works:
+
+- **Answering:** reply to one of the bot's messages in the post, or mention the bot. The member sees the answer as coming from "Moderators", without a name. Everything else written there stays between the moderators.
+- **Check marks:** a ✅ on a message means it was delivered. The first message of a conversation gets a written confirmation instead. If delivery fails, the bot says so.
+- **Closing:** close or lock the post when you are done. The member's next message then opens a new one. This also happens after a week without messages. Don't rename a post: its title carries the member's ID.
+- **While the bot is offline:** direct messages sent in that time are not passed on afterwards. They get no confirmation.
+- **Privacy:** the bot stores nothing. The conversation exists only in Discord.
+
+## Safety & Help card
+
+The bot can keep a card in a channel that tells members how to report something and how to reach the moderators. Its text is written for the buymeatokens community server.
+
+1. Copy the channel's ID into `SAFETY_CHANNEL_ID`. The card needs `TICKETS_FORUM_CHANNEL_ID` as well.
+2. Give the bot **View Channel**, **Send Messages**, **Attach Files** and **Read Message History** there.
+3. Restart the bot. It posts the card if the channel's 100 most recent messages have none, and edits its own card when a new version changes the text.
+
+**Report message** and **Report user** in the Apps menu are separate. The official bot registers them when it starts, and Discord sends them to buymeatokens.com, like the role button. The [site's handler](https://github.com/Renanuya/buymeatokens-oss/blob/main/src/lib/discord-reports.ts) shows the form and opens a post in the same forum as the direct messages. A self-hosted bot doesn't register them.
+
 ## Run with Docker
 
 Create `.env` from the repository example. Set `PORT=8080` if you want the optional health endpoint on the host. Use a whole-number port from 1 to 65535, or leave it blank to disable the endpoint.
@@ -67,7 +97,7 @@ docker run -d --name buymeatokens-discord-bot --restart unless-stopped \
 docker logs -f buymeatokens-discord-bot
 ```
 
-For presence without health monitoring, omit the port mapping. The image runs as the non-root `node` user and includes the PNG banner used by the role card.
+For presence without health monitoring, omit the port mapping. The image runs as the non-root `node` user and includes the PNG banners of the cards.
 
 ## Run with systemd
 
@@ -101,7 +131,9 @@ Run `sudo systemctl daemon-reload`, then `sudo systemctl enable --now buymeatoke
 - **The card posts but the button fails.** Check that your application's Interactions Endpoint answers `bmt_roles` for the configured server. For the official community bot, the site's handler runs independently of the Gateway process, so already-posted buttons continue to work when the Gateway process is offline.
 - **No showcase posts appear.** Check the logs for lines starting with `Showcase:`. They name a missing permission, a rejected GitHub token or a rate limit. A repository shows up only after GitHub's code search has indexed its README.
 - **No issue messages appear.** Check the logs for lines starting with `Good first issues:`.
+- **Direct messages don't arrive.** Check the logs for lines starting with `Modmail:` and `Private forums:`.
+- **The Safety & Help card or the report commands are missing.** Check the logs for lines starting with `Safety card:` and `Reports:`.
 - **Uptime monitoring.** Use `GET /healthz` for JSON or `HEAD /healthz` for headers only. Both ignore query strings and return `200` when the Gateway is ready or `503` otherwise.
 - **Health returns `503`.** The Gateway has no ready session. Check the process logs for the reconnect reason. With `PORT=8080`, use `curl http://127.0.0.1:8080/healthz` to inspect its state.
-- **Discord API address.** `DISCORD_API` optionally sets another Discord API address (for example a proxy, such as `https://discord.com/api/v10`) for the setup command, showcase and issue announcements. It must be a valid `http:` or `https:` address, or the bot stops at startup with an error naming `DISCORD_API`. Blank or unset, the bot tries `discord.com` then `canary.discord.com`; with a value set, only that address is used. It does not affect the Gateway connection. The bot token is sent to this address, so use only a trusted one.
+- **Discord API address.** `DISCORD_API` optionally sets another Discord API address (for example a proxy, such as `https://discord.com/api/v10`) for its REST calls. It must be a valid `http:` or `https:` address, or the bot stops at startup with an error naming `DISCORD_API`. Blank or unset, the bot tries `discord.com` then `canary.discord.com`; with a value set, only that address is used. It does not affect the Gateway connection. The bot token is sent to this address, so use only a trusted one.
 

@@ -10,6 +10,10 @@ const { IssueFeed, readIssueFeedConfig } = require('./issue-feed');
 const { readHealthPort } = require('./health-config');
 const { readStatusTexts } = require('./status');
 const { isOfficialBot, updateLogo } = require('./logo');
+const { registerReportCommands } = require('./report-commands');
+const { PrivateForums } = require('./private-forums');
+const { Modmail, readModmailConfig } = require('./modmail');
+const { SafetyMessage, readSafetyConfig } = require('./safety-message');
 
 loadEnv();
 const token = botToken();
@@ -23,9 +27,13 @@ if (typeof globalThis.WebSocket !== 'function') {
 }
 
 const GUILD_MESSAGES = 1 << 9;
+const DIRECT_MESSAGES = 1 << 12;
 let setup;
 let showcase;
 let issueFeed;
+let modmail;
+let privateForums;
+let safetyMessage;
 let healthPort;
 try {
   readApiBases(process.env);
@@ -35,24 +43,40 @@ try {
   if (config) showcase = new Showcase({ token, ...config });
   const issueConfig = readIssueFeedConfig(process.env);
   if (issueConfig) issueFeed = new IssueFeed({ token, ...issueConfig });
+  const modmailConfig = readModmailConfig(process.env);
+  privateForums = new PrivateForums({ token, ticketsForumId: modmailConfig?.forumId });
+  if (modmailConfig) modmail = new Modmail({ token, ...modmailConfig });
+  const safetyConfig = readSafetyConfig(process.env);
+  if (safetyConfig) safetyMessage = new SafetyMessage({ token, ...safetyConfig });
 } catch (error) {
   console.error(error.message);
   process.exit(1);
 }
 let setupRunning = false;
-let logoUpdated = false;
+let startupDone = false;
 
 const gateway = new Gateway({
   token,
   statusTexts: readStatusTexts(process.env),
-  intents: setup ? GUILD_MESSAGES | MESSAGE_CONTENT : 0,
+  intents: (setup ? GUILD_MESSAGES | MESSAGE_CONTENT : 0) | (modmail ? GUILD_MESSAGES | DIRECT_MESSAGES : 0),
   onDispatch: async (type, data) => {
-    if (type === 'READY' && !logoUpdated && isOfficialBot(data)) {
-      logoUpdated = true;
-      await updateLogo({ token, log: gateway.log });
+    if (type === 'READY' && !startupDone) {
+      startupDone = true;
+      const official = isOfficialBot(data);
+      if (official) privateForums.addOfficial();
+      privateForums.start();
+      if (official) {
+        await registerReportCommands({ token, applicationId: data.application.id, log: gateway.log });
+        await updateLogo({ token, log: gateway.log });
+      }
       return;
     }
-    if (type !== 'MESSAGE_CREATE' || setupRunning || !isSetupCommand(data, gateway.userId, setup)) return;
+    if (type !== 'MESSAGE_CREATE') return;
+    if (!isSetupCommand(data, gateway.userId, setup)) {
+      await modmail?.onMessage(data, gateway.userId);
+      return;
+    }
+    if (setupRunning) return;
     setupRunning = true;
     try {
       await runSetup(data, { token, botId: gateway.userId, log: gateway.log });
@@ -70,6 +94,11 @@ if (showcase) {
 if (issueFeed) {
   console.log('Announcing new good first issues.');
   issueFeed.start();
+}
+if (modmail) console.log('Passing direct messages on to the moderators.');
+if (safetyMessage) {
+  console.log('Keeping the Safety & Help card up to date.');
+  safetyMessage.start();
 }
 
 // For uptime checks: 200 while online, 503 while connecting.
@@ -97,6 +126,8 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
     gateway.stop();
     showcase?.stop();
     issueFeed?.stop();
+    safetyMessage?.stop();
+    privateForums.stop();
     setTimeout(() => process.exit(0), 500).unref();
   });
 }
