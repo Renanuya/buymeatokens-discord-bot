@@ -190,6 +190,39 @@ test('skips private repositories, READMEs without a badge and badges for pages t
   assert.equal(calls.some((call) => call.includes('/repos/maker/private/')), false);
 });
 
+test('logs a README blocked by GitHub and posts the next repository in the same run', async () => {
+  const logs = [];
+  const world = {
+    search: [repo('maker/blocked'), repo('maker/fine')],
+    readmes: { 'maker/fine': badge('sam') },
+    creators: ['sam'],
+    fail: { '/repos/maker/blocked/readme': [() => new Response('', { status: 451 })] },
+  };
+  fakeWorld(world);
+  await showcase({ log: (line) => logs.push(line) }).run();
+
+  assert.deepEqual(world.threads.map((thread) => thread.name), ['fine']);
+  assert.match(logs[0], /maker\/blocked/);
+  assert.match(logs[0], /451/);
+});
+
+test('stops before the next README on authentication errors, rate limits and GitHub failures', async () => {
+  for (const [status, headers] of [[401], [429], [451, { 'retry-after': '60' }], [503]]) {
+    const world = {
+      search: [repo('maker/first'), repo('maker/second')],
+      readmes: { 'maker/second': badge('sam') },
+      creators: ['sam'],
+      fail: { '/repos/maker/first/readme': [() => new Response('', { status, headers })] },
+    };
+    const calls = fakeWorld(world);
+    await showcase().run();
+
+    assert.ok(calls.some((call) => call.endsWith('/repos/maker/first/readme')));
+    assert.equal(calls.some((call) => call.endsWith('/repos/maker/second/readme')), false, `HTTP ${status}`);
+    assert.equal(posts(calls).length, 0);
+  }
+});
+
 test('waits for a GitHub rate limit to reset, then carries on', async () => {
   let now = 1_000_000;
   const reset = 2_000;
