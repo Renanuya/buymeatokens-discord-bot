@@ -188,6 +188,7 @@ class Showcase extends Feed {
   /** The first creator with a linked badge in the rendered README who has a buymeatokens page; null when there is none. */
   async creatorOf(fullName) {
     const res = await this.github(`/repos/${fullName}/readme`, 'application/vnd.github.html+json');
+    if (res.status === 451) this.log(`Showcase: skipping ${fullName}. GitHub blocked the README (HTTP 451).`);
     if (!res.ok) return null;
     for (const name of badgeCreators(await res.text())) {
       if (this.creators.has(name)) return name;

@@ -115,6 +115,7 @@ class Feed {
     const retryAfter = Number(res.headers.get('retry-after'));
     const reset = Number(res.headers.get('x-ratelimit-reset'));
     const limited = res.status === 429 || retryAfter > 0 || res.headers.get('x-ratelimit-remaining') === '0';
+    if (!limited && res.status === 451 && path.endsWith('/readme')) return res;
     const at = retryAfter > 0 ? this.now() + retryAfter * 1000 : limited && reset > 0 ? reset * 1000 : 0;
     throw new RetryLater(limited ? 'GitHub rate limit reached.' : `GitHub answered HTTP ${res.status}.`, at);
   }
