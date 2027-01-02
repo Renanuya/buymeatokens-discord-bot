@@ -349,6 +349,43 @@ test('stops trying for 30 minutes after a fatal close or a rejected token', asyn
   assert.equal(rejected.sockets.all.length, 0);
 });
 
+test('Gateway rate limits use the JSON delay before Retry-After, including non-JSON replies', async () => {
+  const t = setup();
+  const options = { status: 429, headers: { 'Retry-After': '3600' } };
+  const replies = [
+    Response.json({ retry_after: 1.25 }, options),
+    new Response('Too many requests', options),
+    Response.json({ retry_after: -1 }, options),
+  ];
+  const fetch = t.gateway.fetch;
+  const attempts = [];
+  t.gateway.fetch = (...args) => {
+    attempts.push(t.clock.now());
+    return replies.shift() ?? fetch(...args);
+  };
+  await t.gateway.connect();
+  for (const delay of [1250, 3_600_000, 3_600_000]) {
+    const previous = attempts.at(-1);
+    await t.clock.advance(delay);
+    assert.equal(attempts.at(-1) - previous, delay);
+  }
+  assert.equal(t.sockets.all.length, 1);
+});
+
+test('Gateway rate limits without a usable delay follow the normal growing backoff', async () => {
+  const t = setup();
+  const attempts = [];
+  t.gateway.fetch = async () => {
+    attempts.push(t.clock.now());
+    if (attempts.length === 1) return new Response(null, { status: 429 });
+    return Response.json({ retry_after: 0 }, { status: 429, headers: { 'Retry-After': 'invalid' } });
+  };
+  const start = t.clock.now();
+  await t.gateway.connect();
+  await t.clock.advance(30_000);
+  assert.deepEqual(attempts, [start, start + 10_000, start + 30_000]);
+});
+
 test('backs off while Discord cannot be reached', async () => {
   const t = setup({ status: 503 });
   t.gateway.start();

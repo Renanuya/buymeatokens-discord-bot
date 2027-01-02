@@ -29,6 +29,13 @@ const HELLO_TIMEOUT_MS = 20_000;
 /** Time each custom status is shown. Discord allows 120 Gateway events a minute, so this is far below the limit. */
 const STATUS_INTERVAL_MS = 30_000;
 
+/** Discord reports seconds. Reject delays that would overflow Node's timer and retry immediately. */
+function retryDelayMs(value) {
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  const ms = Math.ceil(Number(value) * 1000);
+  return ms > 0 && ms <= 2_147_483_647 ? ms : null;
+}
+
 /** A custom status ("Verifying roles · buymeatokens.com"), shown under the bot's name. */
 function presence(statusText) {
   return {
@@ -164,7 +171,11 @@ class Gateway {
         this.log('Discord rejected the bot token. Check DISCORD_BOT_TOKEN; trying again in 30 minutes.');
         this.later(FATAL_RETRY_MS, () => this.connect());
       } else if (error.status === 429) {
-        const ms = (Number(error.retryAfter) || 5) * 1000;
+        let ms = error.retryAfterMs;
+        if (ms == null) {
+          this.failures += 1;
+          ms = this.jitter(this.backoff());
+        }
         this.log(`Rate limited by Discord; trying again in ${Math.round(ms / 1000)} s.`);
         this.later(ms, () => this.connect());
       } else {
@@ -200,7 +211,9 @@ class Gateway {
       const body = await res.json().catch(() => ({}));
       const error = new Error(`GET /gateway/bot returned HTTP ${res.status}`);
       error.status = res.status;
-      error.retryAfter = body.retry_after;
+      if (res.status === 429) {
+        error.retryAfterMs = retryDelayMs(body?.retry_after) ?? retryDelayMs(res.headers.get('Retry-After'));
+      }
       throw error;
     }
     const info = await res.json();
