@@ -33,6 +33,16 @@ test("sets the site's logo as avatar and app icon, without sending the token to 
   ]);
 });
 
+test('logo download failures log the network cause or the original message', async (t) => {
+  const refused = await run(t, () => {
+    throw new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } });
+  });
+  assert.deepEqual(refused.logs, ['Logo: ECONNREFUSED']);
+  t.mock.restoreAll();
+  const timeout = await run(t, () => { throw new Error('request timed out'); });
+  assert.deepEqual(timeout.logs, ['Logo: request timed out']);
+});
+
 test('a refused change or a missing logo is logged and never thrown', async (t) => {
   const refused = await run(t, (url) => (url === LOGO ? png() : Response.json({ retry_after: 9 }, { status: 429 })));
   assert.match(refused.logs[0], /could not update the avatar. Rate limited/);

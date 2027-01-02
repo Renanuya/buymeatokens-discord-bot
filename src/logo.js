@@ -29,7 +29,7 @@ async function updateLogo({ token, log = console.log }) {
       log(ok ? `Logo: updated the ${what}.` : `Logo: could not update the ${what}. ${explain(status, data)}`);
     }
   } catch (error) {
-    log(`Logo: ${error.message}`);
+    log(`Logo: ${error.cause?.code ?? error.message}`);
   }
 }
 

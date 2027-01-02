@@ -170,7 +170,7 @@ class Gateway {
       } else {
         this.failures += 1;
         const ms = this.jitter(this.backoff());
-        this.log(`Could not reach Discord (${error.message}); trying again in ${Math.round(ms / 1000)} s.`);
+        this.log(`Could not reach Discord (${error.cause?.code ?? error.message}); trying again in ${Math.round(ms / 1000)} s.`);
         this.later(ms, () => this.connect());
       }
       return;

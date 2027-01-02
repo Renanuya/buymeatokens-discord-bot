@@ -316,6 +316,22 @@ test('spaces identifies out and backs off while sessions keep failing', async ()
   assert.ok(gaps[gaps.length - 1] >= 5 * 60_000, `last gap ${gaps[gaps.length - 1]}`);
 });
 
+test('Gateway connection logs prefer the network cause and preserve other errors', async () => {
+  const t = setup();
+  t.gateway.fetch = async () => {
+    throw new TypeError('fetch failed', { cause: { code: 'ENOTFOUND' } });
+  };
+  await t.gateway.connect();
+  assert.match(t.logs.at(-1), /Could not reach Discord \(ENOTFOUND\)/);
+  t.gateway.fetch = async () => { throw new Error('request timed out'); };
+  await t.clock.advance(10_000);
+  assert.match(t.logs.at(-1), /Could not reach Discord \(request timed out\)/);
+
+  const http = setup({ status: 503 });
+  await http.gateway.connect();
+  assert.match(http.logs.at(-1), /GET \/gateway\/bot returned HTTP 503/);
+});
+
 test('a ready session resets the backoff', async () => {
   const t = setup();
   const ws = await online(t);
